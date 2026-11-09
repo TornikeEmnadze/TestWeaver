@@ -1,0 +1,101 @@
+{
+  "exportedOn": "2026-11-09",
+  "testedCommit": null,
+  "commitExplanation": "The repository had no commits when these development runs were made. No tested commit can be supplied retrospectively.",
+  "sourceRequirement": {
+    "path": "fixtures/library-context/business-rules.md",
+    "lineStart": 4,
+    "lineEnd": 5,
+    "sha256": "d171185dad49fc45d95e965a9ca0be0a81b17c4689156800cc55f3a1498f7d55"
+  },
+  "originalArtifactsHashVerified": true,
+  "sanitization": "Execution excerpts omit run/resource IDs, request and response bodies, timing detail, environment configuration and full logs. They preserve all step statuses and reported assertion values/messages. Scenario files are unchanged synthetic demo artifacts; ai-model-output.json is the original model JSON. Prompts and feedback are not published.",
+  "executions": [
+    {
+      "name": "reference",
+      "origin": "MAINTAINED_FIXTURE",
+      "jobId": "07be484a-8641-4db0-8d9e-adab8a41b606",
+      "scenarioId": "77e09fe2-2bbe-49b8-94e4-549e75fc500c",
+      "finishedAt": "2026-11-07T11:21:04.31482+00:00",
+      "originalArtifacts": [
+        {
+          "name": "tests.zip",
+          "sha256": "e0e7ecb347049e5f527bf241011b75ca267dd6617adbadc65360d8aefae2d5a7"
+        },
+        {
+          "name": "scenario.json",
+          "sha256": "44e45605387ade6aeb0fc5646e5b8269b6e53011703c6d1b86d5f6770f1056d1"
+        },
+        {
+          "name": "results.json",
+          "sha256": "7f646e4c47982dbd44c317c674bf923658ffb9a695896943bbdb63e89f3ce337"
+        }
+      ]
+    },
+    {
+      "name": "defect",
+      "origin": "MAINTAINED_FIXTURE",
+      "jobId": "c5896250-f5a6-4523-8bf5-c94ab446ba19",
+      "scenarioId": "77e09fe2-2bbe-49b8-94e4-549e75fc500c",
+      "finishedAt": "2026-11-07T11:21:39.951849+00:00",
+      "originalArtifacts": [
+        {
+          "name": "tests.zip",
+          "sha256": "e0e7ecb347049e5f527bf241011b75ca267dd6617adbadc65360d8aefae2d5a7"
+        },
+        {
+          "name": "scenario.json",
+          "sha256": "44e45605387ade6aeb0fc5646e5b8269b6e53011703c6d1b86d5f6770f1056d1"
+        },
+        {
+          "name": "results.json",
+          "sha256": "a6ab57324e3b8a99da62e56d3b66398dcd735bc5bac179cf11b8616c23911e75"
+        }
+      ]
+    },
+    {
+      "name": "live",
+      "origin": "UNEDITED_MODEL_DRAFT",
+      "jobId": "b2427b5d-b162-4d7e-a325-f88dd5341fb3",
+      "scenarioId": "e420d22d-e1b7-4c07-b86b-71bbdb896926",
+      "finishedAt": "2026-11-08T14:16:26.119834+00:00",
+      "originalArtifacts": [
+        {
+          "name": "tests.zip",
+          "sha256": "3f38d0114210d14d6247a5db0d6d5e66c62a8e9ea4cd9a4ef5fafcf111f31037"
+        },
+        {
+          "name": "scenario.json",
+          "sha256": "39f31466ae32802062eda879f121fc6c67009aff59a93d46cfff2fdc07c97f51"
+        },
+        {
+          "name": "results.json",
+          "sha256": "e67e8b1d335a0a1597e565ca209bb770172a24be3295df57aa2067239857c274"
+        }
+      ]
+    }
+  ],
+  "generatedJavaSourceHashes": {
+    "src/test/java/dev/testweaver/generated/tests/LibraryWorkflowTest.java": "17432ad5802ae997762daabaded42901414f79ccf1b7ca01f22378c459fc09ab",
+    "src/main/java/dev/testweaver/generated/steps/LibrarySteps.java": "9eb9a31735a37304d1da5cdab35e8219a0fc277c37df98fa57fa381ead7d174d",
+    "src/main/java/dev/testweaver/generated/data/LibraryConstants.java": "44b69e215f3f91e862571d5dcb1a402375ffa7aaf42d0ae42b1481cda18f3ab7"
+  },
+  "liveModel": {
+    "provider": "gemini",
+    "model": "gemini-3.1-flash-lite",
+    "promptVersion": "library-planning-v3",
+    "inputTokens": 7967,
+    "outputTokens": 3548,
+    "stepsUnchanged": true
+  },
+  "publishedFiles": {
+    "requirement.md": "88b06b7e8617648a0db229a5bef3dec1061a631bb174bd53b879e81cd6aaa1df",
+    "maintained-scenario.json": "44e45605387ade6aeb0fc5646e5b8269b6e53011703c6d1b86d5f6770f1056d1",
+    "generated-code.md": "2cc2eec69cf66c2c1b53a04784787c02f13b6c54b19af53e35493377e294b8f0",
+    "defect-execution.json": "04663f474e8b4b5495d2ec042dac6aaef2116e0535d80bb32a1336a41d35fe68",
+    "reference-execution.json": "6350dc9f5ab905643671d9bddde5f4aa4f8d0b58d16c97b26e4d245eaf15b1fb",
+    "ai-model-output.json": "b953793b0cdced443ab70162c0b118bf0d061fa6b6501c6a4aeff8ac3c919757",
+    "ai-scenario.json": "39f31466ae32802062eda879f121fc6c67009aff59a93d46cfff2fdc07c97f51",
+    "ai-execution.json": "bf5617f90a30fb05e9d83cd15b171accf18fcd8c4beb9e996e9d524f93dc6357"
+  }
+}

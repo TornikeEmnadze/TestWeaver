@@ -1,0 +1,33 @@
+.env
+.env.*
+!.env.example
+node_modules/
+dist/
+target/
+.tools/
+.artifacts/
+*.log
+.idea/
+.vscode/
+*.iml
+
+# Local caches, reports and editor leftovers.
+.DS_Store
+Thumbs.db
+Desktop.ini
+__pycache__/
+*.pyc
+.cache/
+coverage/
+*.tsbuildinfo
+allure-results/
+allure-report/
+test-results/
+playwright-report/
+*.tmp
+*.bak
+*.orig
+*.rej
+
+# Local project notes
+docs/

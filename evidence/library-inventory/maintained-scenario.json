@@ -1,0 +1,453 @@
+{
+  "id" : "scenario-77e09fe2-2bbe-49b8-94e4-549e75fc500c",
+  "name" : "Import, borrow and return a book",
+  "steps" : [ {
+    "id" : "member",
+    "body" : {
+      "name" : {
+        "literal" : "Synthetic Reader",
+        "valueType" : "string"
+      }
+    },
+    "type" : "http",
+    "extract" : [ {
+      "path" : "$.id",
+      "variable" : "memberId",
+      "valueType" : "string"
+    } ],
+    "dependsOn" : [ ],
+    "assertions" : [ ],
+    "parameters" : { },
+    "sourceRefs" : [ "library-rules" ],
+    "operationId" : "createMember",
+    "expectedStatus" : 201
+  }, {
+    "id" : "import",
+    "body" : {
+      "isbn" : {
+        "literal" : "9780140328721",
+        "valueType" : "string"
+      }
+    },
+    "type" : "http",
+    "extract" : [ {
+      "path" : "$.id",
+      "variable" : "bookId",
+      "valueType" : "string"
+    } ],
+    "dependsOn" : [ "member" ],
+    "assertions" : [ ],
+    "parameters" : { },
+    "sourceRefs" : [ "library-rules" ],
+    "operationId" : "importBook",
+    "expectedStatus" : 200
+  }, {
+    "id" : "vendor-title",
+    "type" : "db-check",
+    "check" : {
+      "queryId" : "book-by-id",
+      "assertion" : {
+        "path" : "$.title",
+        "expected" : {
+          "literal" : "Matilda",
+          "valueType" : "string"
+        },
+        "operator" : "equals",
+        "sourceRefs" : [ "library-rules" ]
+      },
+      "parameters" : {
+        "bookId" : {
+          "fromVariable" : "bookId"
+        }
+      }
+    },
+    "dependsOn" : [ "import" ],
+    "sourceRefs" : [ "library-rules" ]
+  }, {
+    "id" : "vendor-id",
+    "type" : "db-check",
+    "check" : {
+      "queryId" : "book-by-id",
+      "assertion" : {
+        "path" : "$.vendorId",
+        "expected" : {
+          "literal" : "/books/OL7353617M",
+          "valueType" : "string"
+        },
+        "operator" : "equals",
+        "sourceRefs" : [ "library-rules" ]
+      },
+      "parameters" : {
+        "bookId" : {
+          "fromVariable" : "bookId"
+        }
+      }
+    },
+    "dependsOn" : [ "vendor-title" ],
+    "sourceRefs" : [ "library-rules" ]
+  }, {
+    "id" : "initial-stock",
+    "type" : "db-check",
+    "check" : {
+      "queryId" : "book-by-id",
+      "assertion" : {
+        "path" : "$.availableCopies",
+        "expected" : {
+          "literal" : 1,
+          "valueType" : "integer"
+        },
+        "operator" : "equals",
+        "sourceRefs" : [ "library-rules" ]
+      },
+      "parameters" : {
+        "bookId" : {
+          "fromVariable" : "bookId"
+        }
+      }
+    },
+    "dependsOn" : [ "vendor-id" ],
+    "sourceRefs" : [ "library-rules" ]
+  }, {
+    "id" : "borrow",
+    "body" : {
+      "bookId" : {
+        "fromVariable" : "bookId"
+      },
+      "memberId" : {
+        "fromVariable" : "memberId"
+      }
+    },
+    "type" : "http",
+    "extract" : [ {
+      "path" : "$.id",
+      "variable" : "loanId",
+      "valueType" : "string"
+    } ],
+    "dependsOn" : [ "initial-stock" ],
+    "assertions" : [ {
+      "path" : "$.status",
+      "expected" : {
+        "literal" : "ACTIVE",
+        "valueType" : "string"
+      },
+      "operator" : "equals",
+      "sourceRefs" : [ "library-rules" ]
+    } ],
+    "parameters" : {
+      "idempotencyKey" : {
+        "literal" : "first-loan",
+        "valueType" : "string"
+      }
+    },
+    "sourceRefs" : [ "library-rules" ],
+    "operationId" : "borrowBook",
+    "expectedStatus" : 200
+  }, {
+    "id" : "active-loan",
+    "type" : "db-check",
+    "check" : {
+      "queryId" : "loan-by-id",
+      "assertion" : {
+        "path" : "$.status",
+        "expected" : {
+          "literal" : "ACTIVE",
+          "valueType" : "string"
+        },
+        "operator" : "equals",
+        "sourceRefs" : [ "library-rules" ]
+      },
+      "parameters" : {
+        "loanId" : {
+          "fromVariable" : "loanId"
+        }
+      }
+    },
+    "dependsOn" : [ "borrow" ],
+    "sourceRefs" : [ "library-rules" ]
+  }, {
+    "id" : "borrowed-stock",
+    "type" : "db-check",
+    "check" : {
+      "queryId" : "book-by-id",
+      "assertion" : {
+        "path" : "$.availableCopies",
+        "expected" : {
+          "literal" : 0,
+          "valueType" : "integer"
+        },
+        "operator" : "equals",
+        "sourceRefs" : [ "library-rules" ]
+      },
+      "parameters" : {
+        "bookId" : {
+          "fromVariable" : "bookId"
+        }
+      }
+    },
+    "dependsOn" : [ "active-loan" ],
+    "sourceRefs" : [ "library-rules" ]
+  }, {
+    "id" : "retry-borrow",
+    "body" : {
+      "bookId" : {
+        "fromVariable" : "bookId"
+      },
+      "memberId" : {
+        "fromVariable" : "memberId"
+      }
+    },
+    "type" : "http",
+    "extract" : [ ],
+    "dependsOn" : [ "borrowed-stock" ],
+    "assertions" : [ {
+      "path" : "$.id",
+      "expected" : {
+        "fromVariable" : "loanId"
+      },
+      "operator" : "equals",
+      "sourceRefs" : [ "library-rules" ]
+    } ],
+    "parameters" : {
+      "idempotencyKey" : {
+        "literal" : "first-loan",
+        "valueType" : "string"
+      }
+    },
+    "sourceRefs" : [ "library-rules" ],
+    "operationId" : "borrowBook",
+    "expectedStatus" : 200
+  }, {
+    "id" : "single-loan",
+    "type" : "db-check",
+    "check" : {
+      "queryId" : "loan-count-by-book",
+      "assertion" : {
+        "path" : "$.count",
+        "expected" : {
+          "literal" : 1,
+          "valueType" : "integer"
+        },
+        "operator" : "equals",
+        "sourceRefs" : [ "library-rules" ]
+      },
+      "parameters" : {
+        "bookId" : {
+          "fromVariable" : "bookId"
+        }
+      }
+    },
+    "dependsOn" : [ "retry-borrow" ],
+    "sourceRefs" : [ "library-rules" ]
+  }, {
+    "id" : "unavailable",
+    "body" : {
+      "bookId" : {
+        "fromVariable" : "bookId"
+      },
+      "memberId" : {
+        "fromVariable" : "memberId"
+      }
+    },
+    "type" : "http",
+    "extract" : [ ],
+    "dependsOn" : [ "single-loan" ],
+    "assertions" : [ {
+      "path" : "$.code",
+      "expected" : {
+        "literal" : "BOOK_UNAVAILABLE",
+        "valueType" : "string"
+      },
+      "operator" : "equals",
+      "sourceRefs" : [ "library-rules" ]
+    } ],
+    "parameters" : {
+      "idempotencyKey" : {
+        "literal" : "second-loan",
+        "valueType" : "string"
+      }
+    },
+    "sourceRefs" : [ "library-rules" ],
+    "operationId" : "borrowBook",
+    "expectedStatus" : 409
+  }, {
+    "id" : "return",
+    "body" : { },
+    "type" : "http",
+    "extract" : [ ],
+    "dependsOn" : [ "unavailable" ],
+    "assertions" : [ {
+      "path" : "$.status",
+      "expected" : {
+        "literal" : "RETURNED",
+        "valueType" : "string"
+      },
+      "operator" : "equals",
+      "sourceRefs" : [ "library-rules" ]
+    } ],
+    "parameters" : {
+      "loanId" : {
+        "fromVariable" : "loanId"
+      }
+    },
+    "sourceRefs" : [ "library-rules" ],
+    "operationId" : "returnLoan",
+    "expectedStatus" : 200
+  }, {
+    "id" : "returned-loan",
+    "type" : "db-check",
+    "check" : {
+      "queryId" : "loan-by-id",
+      "assertion" : {
+        "path" : "$.status",
+        "expected" : {
+          "literal" : "RETURNED",
+          "valueType" : "string"
+        },
+        "operator" : "equals",
+        "sourceRefs" : [ "library-rules" ]
+      },
+      "parameters" : {
+        "loanId" : {
+          "fromVariable" : "loanId"
+        }
+      }
+    },
+    "dependsOn" : [ "return" ],
+    "sourceRefs" : [ "library-rules" ]
+  }, {
+    "id" : "restored-stock",
+    "type" : "poll",
+    "check" : {
+      "queryId" : "book-by-id",
+      "assertion" : {
+        "path" : "$.availableCopies",
+        "expected" : {
+          "literal" : 1,
+          "valueType" : "integer"
+        },
+        "operator" : "equals",
+        "sourceRefs" : [ "library-rules" ]
+      },
+      "parameters" : {
+        "bookId" : {
+          "fromVariable" : "bookId"
+        }
+      }
+    },
+    "dependsOn" : [ "returned-loan" ],
+    "timeoutMs" : 3000,
+    "intervalMs" : 100,
+    "sourceRefs" : [ "library-rules" ],
+    "maxAttempts" : 5
+  }, {
+    "id" : "repeat-return",
+    "body" : { },
+    "type" : "http",
+    "extract" : [ ],
+    "dependsOn" : [ "restored-stock" ],
+    "assertions" : [ {
+      "path" : "$.status",
+      "expected" : {
+        "literal" : "RETURNED",
+        "valueType" : "string"
+      },
+      "operator" : "equals",
+      "sourceRefs" : [ "library-rules" ]
+    } ],
+    "parameters" : {
+      "loanId" : {
+        "fromVariable" : "loanId"
+      }
+    },
+    "sourceRefs" : [ "library-rules" ],
+    "operationId" : "returnLoan",
+    "expectedStatus" : 200
+  }, {
+    "id" : "unchanged-stock",
+    "type" : "db-check",
+    "check" : {
+      "queryId" : "book-by-id",
+      "assertion" : {
+        "path" : "$.availableCopies",
+        "expected" : {
+          "literal" : 1,
+          "valueType" : "integer"
+        },
+        "operator" : "equals",
+        "sourceRefs" : [ "library-rules" ]
+      },
+      "parameters" : {
+        "bookId" : {
+          "fromVariable" : "bookId"
+        }
+      }
+    },
+    "dependsOn" : [ "repeat-return" ],
+    "sourceRefs" : [ "library-rules" ]
+  }, {
+    "id" : "unchanged-loan-count",
+    "type" : "db-check",
+    "check" : {
+      "queryId" : "loan-count-by-book",
+      "assertion" : {
+        "path" : "$.count",
+        "expected" : {
+          "literal" : 1,
+          "valueType" : "integer"
+        },
+        "operator" : "equals",
+        "sourceRefs" : [ "library-rules" ]
+      },
+      "parameters" : {
+        "bookId" : {
+          "fromVariable" : "bookId"
+        }
+      }
+    },
+    "dependsOn" : [ "unchanged-stock" ],
+    "sourceRefs" : [ "library-rules" ]
+  } ],
+  "version" : 1,
+  "approval" : {
+    "status" : "APPROVED",
+    "reviewer" : "local-user",
+    "approvedAt" : "2026-11-07T11:20:28.080710182Z",
+    "contentSha256" : "b6dcd39c75d0829559380751bb5ba9498780faa1b23468d4960fd0d4e635eceb",
+    "mappingVersion" : "library-mappings-v1",
+    "scenarioVersion" : 1,
+    "contextSnapshotId" : "library-v1"
+  },
+  "fixtures" : [ "isolated-library-run" ],
+  "objective" : "Import, borrow and return a book",
+  "projectId" : "library",
+  "variables" : [ {
+    "name" : "memberId",
+    "valueType" : "string"
+  }, {
+    "name" : "bookId",
+    "valueType" : "string"
+  }, {
+    "name" : "loanId",
+    "valueType" : "string"
+  } ],
+  "sourceRefs" : [ {
+    "id" : "library-rules",
+    "locator" : {
+      "lineEnd" : 15,
+      "lineStart" : 2
+    },
+    "contentSha256" : "d171185dad49fc45d95e965a9ca0be0a81b17c4689156800cc55f3a1498f7d55",
+    "documentVersionId" : "library-rules-v1"
+  } ],
+  "assumptions" : [ ],
+  "cleanupRefs" : [ "delete-run-data" ],
+  "preconditions" : [ "Use a fresh run UUID and the deterministic catalog stub." ],
+  "schemaVersion" : "1.0",
+  "credentialRefs" : [ "assertion-db" ],
+  "environmentRef" : "demo-library",
+  "generationMode" : "MANUAL_FIXTURE",
+  "graphSnapshotId" : "library-v1",
+  "contextSnapshotId" : "library-v1",
+  "retrievedContextRef" : "job:fb637ede-6d7b-448d-80a0-7d972a5d5cdd",
+  "unresolvedQuestions" : [ ]
+}

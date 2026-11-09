@@ -1,0 +1,105 @@
+{
+  "schemaVersion": "1.0",
+  "id": "vendor-timeout",
+  "version": 1,
+  "name": "Catalog timeout leaves no partial book",
+  "objective": "Catalog timeout leaves no partial book",
+  "projectId": "library",
+  "contextSnapshotId": "library-v1",
+  "graphSnapshotId": "library-v1",
+  "retrievedContextRef": "pending",
+  "generationMode": "MANUAL_FIXTURE",
+  "environmentRef": "demo-library",
+  "credentialRefs": [
+    "assertion-db"
+  ],
+  "sourceRefs": [
+    {
+      "id": "library-rules",
+      "documentVersionId": "library-rules-v1",
+      "contentSha256": "d171185dad49fc45d95e965a9ca0be0a81b17c4689156800cc55f3a1498f7d55",
+      "locator": {
+        "lineStart": 2,
+        "lineEnd": 15
+      }
+    }
+  ],
+  "preconditions": [
+    "Use a fresh run UUID and the deterministic catalog stub."
+  ],
+  "fixtures": [
+    "isolated-library-run"
+  ],
+  "variables": [],
+  "assumptions": [],
+  "unresolvedQuestions": [],
+  "steps": [
+    {
+      "id": "timeout",
+      "type": "http",
+      "operationId": "importBook",
+      "dependsOn": [],
+      "body": {
+        "isbn": {
+          "valueType": "string",
+          "literal": "0000000000001"
+        }
+      },
+      "parameters": {},
+      "expectedStatus": 504,
+      "extract": [],
+      "assertions": [
+        {
+          "path": "$.code",
+          "operator": "equals",
+          "expected": {
+            "valueType": "string",
+            "literal": "CATALOG_TIMEOUT"
+          },
+          "sourceRefs": [
+            "library-rules"
+          ]
+        }
+      ],
+      "sourceRefs": [
+        "library-rules"
+      ]
+    },
+    {
+      "id": "no-partial-book",
+      "type": "db-check",
+      "dependsOn": [
+        "timeout"
+      ],
+      "sourceRefs": [
+        "library-rules"
+      ],
+      "check": {
+        "queryId": "book-count-by-isbn",
+        "parameters": {
+          "isbn": {
+            "valueType": "string",
+            "literal": "0000000000001"
+          }
+        },
+        "assertion": {
+          "path": "$.count",
+          "operator": "equals",
+          "expected": {
+            "valueType": "integer",
+            "literal": 0
+          },
+          "sourceRefs": [
+            "library-rules"
+          ]
+        }
+      }
+    }
+  ],
+  "cleanupRefs": [
+    "delete-run-data"
+  ],
+  "approval": {
+    "status": "DRAFT"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "id": "library-execution-v1",
+  "description": "Maintained adapter capabilities and deterministic demo inputs. Business assertions must still be justified by the retrieved reviewed rules.",
+  "successStatus": {"createMember": 201, "importBook": 200, "borrowBook": 200, "returnLoan": 200},
+  "catalogFixture": {"isbn": "9780140328721", "title": "Matilda", "vendorId": "/books/OL7353617M"},
+  "timeoutFixture": {"isbn": "0000000000001"},
+  "memberName": "Synthetic Reader",
+  "idempotencyKey": "borrow-once",
+  "notes": ["Run UUIDs and cleanup are supplied by the test harness.", "Catalog timeout tests use the local stub only."]
+}

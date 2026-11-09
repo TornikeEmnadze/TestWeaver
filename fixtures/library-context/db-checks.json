@@ -1,0 +1,9 @@
+{
+  "version":"library-mappings-v1",
+  "queries": {
+    "book-by-id":{"sql":"SELECT title,vendor_id AS \"vendorId\",available_copies AS \"availableCopies\",total_copies AS \"totalCopies\" FROM books WHERE id=? AND run_id=?","parameter":"bookId","type":"uuid"},
+    "loan-by-id":{"sql":"SELECT status FROM loans WHERE id=? AND run_id=?","parameter":"loanId","type":"uuid"},
+    "loan-count-by-book":{"sql":"SELECT count(*) AS count FROM loans WHERE book_id=? AND run_id=?","parameter":"bookId","type":"uuid"},
+    "book-count-by-isbn":{"sql":"SELECT count(*) AS count FROM books WHERE isbn=? AND run_id=?","parameter":"isbn","type":"string"}
+  }
+}

@@ -1,0 +1,79 @@
+{
+  "description": "Sanitized excerpt of a saved execution; not a new run.",
+  "scenarioOrigin": "UNEDITED_MODEL_DRAFT",
+  "verifiedAt": "2026-11-08T14:16:26.119834+00:00",
+  "status": "PASSED",
+  "target": "reference",
+  "generatorVersion": "library-java-v3",
+  "totalSteps": 6,
+  "counts": {
+    "PASSED": 6,
+    "FAILED": 0,
+    "SKIPPED": 0
+  },
+  "cleanup": {
+    "status": "PASSED"
+  },
+  "steps": [
+    {
+      "id": "step-import",
+      "type": "http",
+      "status": "PASSED",
+      "operationId": "importBook",
+      "sourceRefs": [
+        "source-7"
+      ]
+    },
+    {
+      "id": "step-member",
+      "type": "http",
+      "status": "PASSED",
+      "operationId": "createMember",
+      "sourceRefs": [
+        "source-6"
+      ]
+    },
+    {
+      "id": "step-borrow",
+      "type": "http",
+      "status": "PASSED",
+      "operationId": "borrowBook",
+      "sourceRefs": [
+        "source-5"
+      ]
+    },
+    {
+      "id": "check-loan",
+      "type": "db-check",
+      "status": "PASSED",
+      "queryId": "loan-by-id",
+      "assertionPath": "$.status",
+      "expected": "ACTIVE",
+      "assertedActual": "ACTIVE",
+      "sourceRefs": [
+        "source-1"
+      ]
+    },
+    {
+      "id": "step-return",
+      "type": "http",
+      "status": "PASSED",
+      "operationId": "returnLoan",
+      "sourceRefs": [
+        "source-10"
+      ]
+    },
+    {
+      "id": "check-return",
+      "type": "db-check",
+      "status": "PASSED",
+      "queryId": "loan-by-id",
+      "assertionPath": "$.status",
+      "expected": "RETURNED",
+      "assertedActual": "RETURNED",
+      "sourceRefs": [
+        "source-1"
+      ]
+    }
+  ]
+}

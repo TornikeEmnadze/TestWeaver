@@ -1,0 +1,258 @@
+{
+  "id" : "scenario-e420d22d-e1b7-4c07-b86b-71bbdb896926",
+  "name" : "Verify book import, borrow, and return lifecycle",
+  "steps" : [ {
+    "id" : "step-import",
+    "body" : {
+      "isbn" : {
+        "literal" : "9780140328721",
+        "valueType" : "string"
+      }
+    },
+    "type" : "http",
+    "extract" : [ {
+      "path" : "$.id",
+      "variable" : "bookId",
+      "valueType" : "string"
+    } ],
+    "dependsOn" : [ ],
+    "assertions" : [ ],
+    "parameters" : { },
+    "sourceRefs" : [ "source-7" ],
+    "operationId" : "importBook",
+    "expectedStatus" : 200
+  }, {
+    "id" : "step-member",
+    "body" : {
+      "name" : {
+        "literal" : "Synthetic Reader",
+        "valueType" : "string"
+      }
+    },
+    "type" : "http",
+    "extract" : [ {
+      "path" : "$.id",
+      "variable" : "memberId",
+      "valueType" : "string"
+    } ],
+    "dependsOn" : [ "step-import" ],
+    "assertions" : [ ],
+    "parameters" : { },
+    "sourceRefs" : [ "source-6" ],
+    "operationId" : "createMember",
+    "expectedStatus" : 201
+  }, {
+    "id" : "step-borrow",
+    "body" : {
+      "bookId" : {
+        "fromVariable" : "bookId"
+      },
+      "memberId" : {
+        "fromVariable" : "memberId"
+      }
+    },
+    "type" : "http",
+    "extract" : [ {
+      "path" : "$.id",
+      "variable" : "loanId",
+      "valueType" : "string"
+    } ],
+    "dependsOn" : [ "step-member" ],
+    "assertions" : [ ],
+    "parameters" : {
+      "idempotencyKey" : {
+        "literal" : "borrow-once",
+        "valueType" : "string"
+      }
+    },
+    "sourceRefs" : [ "source-5" ],
+    "operationId" : "borrowBook",
+    "expectedStatus" : 200
+  }, {
+    "id" : "check-loan",
+    "type" : "db-check",
+    "check" : {
+      "queryId" : "loan-by-id",
+      "assertion" : {
+        "path" : "$.status",
+        "expected" : {
+          "literal" : "ACTIVE",
+          "valueType" : "string"
+        },
+        "operator" : "equals",
+        "sourceRefs" : [ "source-4" ]
+      },
+      "parameters" : {
+        "loanId" : {
+          "fromVariable" : "loanId"
+        }
+      }
+    },
+    "dependsOn" : [ "step-borrow" ],
+    "sourceRefs" : [ "source-1" ]
+  }, {
+    "id" : "step-return",
+    "body" : { },
+    "type" : "http",
+    "extract" : [ ],
+    "dependsOn" : [ "check-loan" ],
+    "assertions" : [ ],
+    "parameters" : {
+      "loanId" : {
+        "fromVariable" : "loanId"
+      }
+    },
+    "sourceRefs" : [ "source-10" ],
+    "operationId" : "returnLoan",
+    "expectedStatus" : 200
+  }, {
+    "id" : "check-return",
+    "type" : "db-check",
+    "check" : {
+      "queryId" : "loan-by-id",
+      "assertion" : {
+        "path" : "$.status",
+        "expected" : {
+          "literal" : "RETURNED",
+          "valueType" : "string"
+        },
+        "operator" : "equals",
+        "sourceRefs" : [ "source-12" ]
+      },
+      "parameters" : {
+        "loanId" : {
+          "fromVariable" : "loanId"
+        }
+      }
+    },
+    "dependsOn" : [ "step-return" ],
+    "sourceRefs" : [ "source-1" ]
+  } ],
+  "version" : 1,
+  "approval" : {
+    "status" : "APPROVED",
+    "reviewer" : "local-user",
+    "approvedAt" : "2026-11-08T14:16:04.424238101Z",
+    "contentSha256" : "cd5b28d64c8abba24b5c64fe504f377f412920afa526c262dc9a40c6fc951852",
+    "mappingVersion" : "library-mappings-v1",
+    "scenarioVersion" : 1,
+    "contextSnapshotId" : "review-49d7b8ec-f6f8-4762-9674-38df55159042"
+  },
+  "fixtures" : [ "isolated-library-run" ],
+  "objective" : "Ensure that importing a book, borrowing it, and returning it updates inventory and loan status correctly.",
+  "projectId" : "library-docs",
+  "variables" : [ {
+    "name" : "memberId",
+    "valueType" : "string"
+  }, {
+    "name" : "bookId",
+    "valueType" : "string"
+  }, {
+    "name" : "loanId",
+    "valueType" : "string"
+  } ],
+  "sourceRefs" : [ {
+    "id" : "source-1",
+    "locator" : {
+      "lineEnd" : 15,
+      "lineStart" : 15
+    },
+    "contentSha256" : "d171185dad49fc45d95e965a9ca0be0a81b17c4689156800cc55f3a1498f7d55",
+    "documentVersionId" : "doc-473d0ba34369b293ecd54d0ac0d548e54329388fae89508de47f6f0206ca55c4"
+  }, {
+    "id" : "source-2",
+    "locator" : {
+      "lineEnd" : 4,
+      "lineStart" : 4
+    },
+    "contentSha256" : "d171185dad49fc45d95e965a9ca0be0a81b17c4689156800cc55f3a1498f7d55",
+    "documentVersionId" : "doc-473d0ba34369b293ecd54d0ac0d548e54329388fae89508de47f6f0206ca55c4"
+  }, {
+    "id" : "source-3",
+    "locator" : {
+      "lineEnd" : 7,
+      "lineStart" : 7
+    },
+    "contentSha256" : "d171185dad49fc45d95e965a9ca0be0a81b17c4689156800cc55f3a1498f7d55",
+    "documentVersionId" : "doc-473d0ba34369b293ecd54d0ac0d548e54329388fae89508de47f6f0206ca55c4"
+  }, {
+    "id" : "source-4",
+    "locator" : {
+      "lineEnd" : 5,
+      "lineStart" : 5
+    },
+    "contentSha256" : "d171185dad49fc45d95e965a9ca0be0a81b17c4689156800cc55f3a1498f7d55",
+    "documentVersionId" : "doc-473d0ba34369b293ecd54d0ac0d548e54329388fae89508de47f6f0206ca55c4"
+  }, {
+    "id" : "source-5",
+    "locator" : {
+      "jsonPointer" : "/paths/~1loans/post"
+    },
+    "contentSha256" : "da8b3327711518bb20abe9d50a1e5584e55b869cbb38cc6c29b0d06bbb48f412",
+    "documentVersionId" : "doc-a6cf770e862afa1bf854d496065046e17cda21c1a02c32ed1d8e87188e2addbd"
+  }, {
+    "id" : "source-6",
+    "locator" : {
+      "jsonPointer" : "/paths/~1members/post"
+    },
+    "contentSha256" : "da8b3327711518bb20abe9d50a1e5584e55b869cbb38cc6c29b0d06bbb48f412",
+    "documentVersionId" : "doc-a6cf770e862afa1bf854d496065046e17cda21c1a02c32ed1d8e87188e2addbd"
+  }, {
+    "id" : "source-7",
+    "locator" : {
+      "jsonPointer" : "/paths/~1books~1import/post"
+    },
+    "contentSha256" : "da8b3327711518bb20abe9d50a1e5584e55b869cbb38cc6c29b0d06bbb48f412",
+    "documentVersionId" : "doc-a6cf770e862afa1bf854d496065046e17cda21c1a02c32ed1d8e87188e2addbd"
+  }, {
+    "id" : "source-8",
+    "locator" : {
+      "lineEnd" : 3,
+      "lineStart" : 3
+    },
+    "contentSha256" : "d171185dad49fc45d95e965a9ca0be0a81b17c4689156800cc55f3a1498f7d55",
+    "documentVersionId" : "doc-473d0ba34369b293ecd54d0ac0d548e54329388fae89508de47f6f0206ca55c4"
+  }, {
+    "id" : "source-9",
+    "locator" : {
+      "lineEnd" : 8,
+      "lineStart" : 8
+    },
+    "contentSha256" : "d171185dad49fc45d95e965a9ca0be0a81b17c4689156800cc55f3a1498f7d55",
+    "documentVersionId" : "doc-473d0ba34369b293ecd54d0ac0d548e54329388fae89508de47f6f0206ca55c4"
+  }, {
+    "id" : "source-10",
+    "locator" : {
+      "jsonPointer" : "/paths/~1loans~1{id}~1return/post"
+    },
+    "contentSha256" : "da8b3327711518bb20abe9d50a1e5584e55b869cbb38cc6c29b0d06bbb48f412",
+    "documentVersionId" : "doc-a6cf770e862afa1bf854d496065046e17cda21c1a02c32ed1d8e87188e2addbd"
+  }, {
+    "id" : "source-11",
+    "locator" : {
+      "lineEnd" : 12,
+      "lineStart" : 12
+    },
+    "contentSha256" : "d171185dad49fc45d95e965a9ca0be0a81b17c4689156800cc55f3a1498f7d55",
+    "documentVersionId" : "doc-473d0ba34369b293ecd54d0ac0d548e54329388fae89508de47f6f0206ca55c4"
+  }, {
+    "id" : "source-12",
+    "locator" : {
+      "lineEnd" : 6,
+      "lineStart" : 6
+    },
+    "contentSha256" : "d171185dad49fc45d95e965a9ca0be0a81b17c4689156800cc55f3a1498f7d55",
+    "documentVersionId" : "doc-473d0ba34369b293ecd54d0ac0d548e54329388fae89508de47f6f0206ca55c4"
+  } ],
+  "assumptions" : [ "Book with ISBN 9780140328721 exists in catalog." ],
+  "cleanupRefs" : [ "delete-run-data" ],
+  "preconditions" : [ "Library system is initialized." ],
+  "schemaVersion" : "1.0",
+  "credentialRefs" : [ "assertion-db" ],
+  "environmentRef" : "demo-library",
+  "generationMode" : "CONTEXT_ENRICHED",
+  "graphSnapshotId" : "review-49d7b8ec-f6f8-4762-9674-38df55159042",
+  "contextSnapshotId" : "review-49d7b8ec-f6f8-4762-9674-38df55159042",
+  "retrievedContextRef" : "job:113c7800-5410-494d-9020-4ba6826f0ff3",
+  "unresolvedQuestions" : [ ]
+}

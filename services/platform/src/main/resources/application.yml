@@ -1,0 +1,31 @@
+server:
+  address: ${SERVER_ADDRESS:127.0.0.1}
+  port: 8080
+  error:
+    include-message: never
+spring:
+  application:
+    name: testweaver-platform
+  datasource:
+    url: ${PLATFORM_JDBC_URL:jdbc:postgresql://localhost:5433/testweaver}
+    username: ${PLATFORM_DB_USER:testweaver}
+    password: ${PLATFORM_DB_PASSWORD}
+    hikari:
+      connection-timeout: 5000
+      maximum-pool-size: 5
+  flyway:
+    enabled: true
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+testweaver:
+  neo4j:
+    uri: ${NEO4J_URI:bolt://localhost:7687}
+    username: ${NEO4J_USER:neo4j}
+    password: ${NEO4J_PASSWORD}
+    database: neo4j

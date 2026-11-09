@@ -1,0 +1,24 @@
+server:
+  address: ${SERVER_ADDRESS:127.0.0.1}
+  port: 8080
+spring:
+  datasource:
+    url: ${DEMO_JDBC_URL:jdbc:postgresql://localhost:5434/demo_library}
+    username: demo_library
+    password: ${DEMO_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 8
+      connection-timeout: 5000
+  flyway:
+    enabled: true
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+library:
+  catalog-url: ${CATALOG_URL:http://localhost:8090}
+  catalog-timeout-ms: ${CATALOG_TIMEOUT_MS:1000}
+  catalog-user-agent: ${CATALOG_USER_AGENT:TestWeaver/0.1 (local capstone demo)}
+  fixture-token: ${DEMO_FIXTURE_TOKEN}
+  defect: ${DEMO_DEFECT:none}

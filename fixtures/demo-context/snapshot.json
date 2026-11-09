@@ -1,0 +1,21 @@
+{
+  "projectId": "foundation",
+  "snapshotId": "foundation-v1",
+  "documentId": "foundation-document-v1",
+  "nodes": [
+    {"id":"prepareResource","kind":"Operation","line":3},
+    {"id":"useResource","kind":"Operation","line":4},
+    {"id":"resourceId","kind":"Value","line":3},
+    {"id":"resource-exists","kind":"BusinessRule","line":5},
+    {"id":"resource-by-id","kind":"DbCheck","line":6},
+    {"id":"foundation-document-v1","kind":"SourceDocumentVersion","line":1}
+  ],
+  "edges": [
+    {"id":"use-requires-prepare","type":"REQUIRES","from":"useResource","to":"prepareResource","line":4},
+    {"id":"prepare-produces-id","type":"PRODUCES","from":"prepareResource","to":"resourceId","line":3},
+    {"id":"use-consumes-id","type":"CONSUMES","from":"useResource","to":"resourceId","line":4},
+    {"id":"rule-applies-use","type":"APPLIES_TO","from":"resource-exists","to":"useResource","line":5},
+    {"id":"rule-verified-check","type":"VERIFIED_BY","from":"resource-exists","to":"resource-by-id","line":6},
+    {"id":"rule-source","type":"DERIVED_FROM","from":"resource-exists","to":"foundation-document-v1","line":5}
+  ]
+}

@@ -1,0 +1,81 @@
+{
+  "schemaVersion": "1.0",
+  "id": "foundation-scenario",
+  "version": 1,
+  "name": "Foundation contract fixture",
+  "objective": "Verify typed bindings and provenance; this is not an executable business workflow.",
+  "projectId": "foundation",
+  "contextSnapshotId": "foundation-v1",
+  "graphSnapshotId": "foundation-v1",
+  "retrievedContextRef": "pending-live-retrieval",
+  "generationMode": "MANUAL_FIXTURE",
+  "environmentRef": "future-demo",
+  "credentialRefs": [],
+  "sourceRefs": [
+    {
+      "id": "foundation-rule",
+      "documentVersionId": "foundation-document-v1",
+      "contentSha256": "da08d24d6405e715d19a2c71b83e39a87bc3259ade50eebf6339f3240547ae13",
+      "locator": {
+        "lineStart": 3,
+        "lineEnd": 6
+      }
+    }
+  ],
+  "preconditions": [],
+  "fixtures": [],
+  "variables": [
+    {
+      "name": "resourceId",
+      "valueType": "string"
+    }
+  ],
+  "assumptions": [],
+  "unresolvedQuestions": [],
+  "steps": [
+    {
+      "type": "http",
+      "id": "prepare",
+      "operationId": "prepareResource",
+      "dependsOn": [],
+      "parameters": {},
+      "body": {},
+      "expectedStatus": 201,
+      "extract": [
+        {
+          "variable": "resourceId",
+          "path": "$.id",
+          "valueType": "string"
+        }
+      ],
+      "assertions": [],
+      "sourceRefs": [
+        "foundation-rule"
+      ]
+    },
+    {
+      "type": "http",
+      "id": "use",
+      "operationId": "useResource",
+      "dependsOn": [
+        "prepare"
+      ],
+      "parameters": {},
+      "body": {
+        "resourceId": {
+          "fromVariable": "resourceId"
+        }
+      },
+      "expectedStatus": 200,
+      "extract": [],
+      "assertions": [],
+      "sourceRefs": [
+        "foundation-rule"
+      ]
+    }
+  ],
+  "cleanupRefs": [],
+  "approval": {
+    "status": "DRAFT"
+  }
+}

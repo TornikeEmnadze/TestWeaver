@@ -1,0 +1,217 @@
+{
+  "description": "Sanitized excerpt of a saved execution; not a new run.",
+  "scenarioOrigin": "MAINTAINED_FIXTURE",
+  "verifiedAt": "2026-11-07T11:21:04.31482+00:00",
+  "status": "PASSED",
+  "target": "reference",
+  "generatorVersion": "library-java-v3",
+  "totalSteps": 17,
+  "counts": {
+    "PASSED": 17,
+    "FAILED": 0,
+    "SKIPPED": 0
+  },
+  "cleanup": {
+    "status": "PASSED"
+  },
+  "steps": [
+    {
+      "id": "member",
+      "type": "http",
+      "status": "PASSED",
+      "operationId": "createMember",
+      "sourceRefs": [
+        "library-rules"
+      ]
+    },
+    {
+      "id": "import",
+      "type": "http",
+      "status": "PASSED",
+      "operationId": "importBook",
+      "sourceRefs": [
+        "library-rules"
+      ]
+    },
+    {
+      "id": "vendor-title",
+      "type": "db-check",
+      "status": "PASSED",
+      "queryId": "book-by-id",
+      "assertionPath": "$.title",
+      "expected": "Matilda",
+      "assertedActual": "Matilda",
+      "sourceRefs": [
+        "library-rules"
+      ]
+    },
+    {
+      "id": "vendor-id",
+      "type": "db-check",
+      "status": "PASSED",
+      "queryId": "book-by-id",
+      "assertionPath": "$.vendorId",
+      "expected": "/books/OL7353617M",
+      "assertedActual": "/books/OL7353617M",
+      "sourceRefs": [
+        "library-rules"
+      ]
+    },
+    {
+      "id": "initial-stock",
+      "type": "db-check",
+      "status": "PASSED",
+      "queryId": "book-by-id",
+      "assertionPath": "$.availableCopies",
+      "expected": 1,
+      "assertedActual": 1,
+      "sourceRefs": [
+        "library-rules"
+      ]
+    },
+    {
+      "id": "borrow",
+      "type": "http",
+      "status": "PASSED",
+      "operationId": "borrowBook",
+      "assertionPath": "$.status",
+      "expected": "ACTIVE",
+      "assertedActual": "ACTIVE",
+      "sourceRefs": [
+        "library-rules"
+      ]
+    },
+    {
+      "id": "active-loan",
+      "type": "db-check",
+      "status": "PASSED",
+      "queryId": "loan-by-id",
+      "assertionPath": "$.status",
+      "expected": "ACTIVE",
+      "assertedActual": "ACTIVE",
+      "sourceRefs": [
+        "library-rules"
+      ]
+    },
+    {
+      "id": "borrowed-stock",
+      "type": "db-check",
+      "status": "PASSED",
+      "queryId": "book-by-id",
+      "assertionPath": "$.availableCopies",
+      "expected": 0,
+      "assertedActual": 0,
+      "sourceRefs": [
+        "library-rules"
+      ]
+    },
+    {
+      "id": "retry-borrow",
+      "type": "http",
+      "status": "PASSED",
+      "operationId": "borrowBook",
+      "assertionPath": "$.id",
+      "expected": "d93219bc-8c8e-4984-98b2-d2f08a6b91f2",
+      "assertedActual": "d93219bc-8c8e-4984-98b2-d2f08a6b91f2",
+      "sourceRefs": [
+        "library-rules"
+      ]
+    },
+    {
+      "id": "single-loan",
+      "type": "db-check",
+      "status": "PASSED",
+      "queryId": "loan-count-by-book",
+      "assertionPath": "$.count",
+      "expected": 1,
+      "assertedActual": 1,
+      "sourceRefs": [
+        "library-rules"
+      ]
+    },
+    {
+      "id": "unavailable",
+      "type": "http",
+      "status": "PASSED",
+      "operationId": "borrowBook",
+      "assertionPath": "$.code",
+      "expected": "BOOK_UNAVAILABLE",
+      "assertedActual": "BOOK_UNAVAILABLE",
+      "sourceRefs": [
+        "library-rules"
+      ]
+    },
+    {
+      "id": "return",
+      "type": "http",
+      "status": "PASSED",
+      "operationId": "returnLoan",
+      "assertionPath": "$.status",
+      "expected": "RETURNED",
+      "assertedActual": "RETURNED",
+      "sourceRefs": [
+        "library-rules"
+      ]
+    },
+    {
+      "id": "returned-loan",
+      "type": "db-check",
+      "status": "PASSED",
+      "queryId": "loan-by-id",
+      "assertionPath": "$.status",
+      "expected": "RETURNED",
+      "assertedActual": "RETURNED",
+      "sourceRefs": [
+        "library-rules"
+      ]
+    },
+    {
+      "id": "restored-stock",
+      "type": "poll",
+      "status": "PASSED",
+      "queryId": "book-by-id",
+      "assertionPath": "$.availableCopies",
+      "expected": 1,
+      "assertedActual": 1,
+      "sourceRefs": [
+        "library-rules"
+      ]
+    },
+    {
+      "id": "repeat-return",
+      "type": "http",
+      "status": "PASSED",
+      "operationId": "returnLoan",
+      "assertionPath": "$.status",
+      "expected": "RETURNED",
+      "assertedActual": "RETURNED",
+      "sourceRefs": [
+        "library-rules"
+      ]
+    },
+    {
+      "id": "unchanged-stock",
+      "type": "db-check",
+      "status": "PASSED",
+      "queryId": "book-by-id",
+      "assertionPath": "$.availableCopies",
+      "expected": 1,
+      "assertedActual": 1,
+      "sourceRefs": [
+        "library-rules"
+      ]
+    },
+    {
+      "id": "unchanged-loan-count",
+      "type": "db-check",
+      "status": "PASSED",
+      "queryId": "loan-count-by-book",
+      "assertionPath": "$.count",
+      "expected": 1,
+      "assertedActual": 1,
+      "sourceRefs": [
+        "library-rules"
+      ]
+    }
+  ]
+}

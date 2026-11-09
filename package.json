@@ -1,0 +1,25 @@
+{
+  "name": "testweaver",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/web"
+  ],
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "scripts": {
+    "test": "node --test contracts/test/scenario.test.mjs scripts/test/metrics.test.mjs",
+    "metrics": "node scripts/report-metrics.mjs",
+    "check:share": "node scripts/check-share.mjs",
+    "validate:examples": "node contracts/validate-examples.mjs",
+    "build": "npm run build --workspace apps/web",
+    "dev": "npm run dev --workspace apps/web",
+    "worker": "node runner/worker.mjs",
+    "check:evidence": "node scripts/check-evidence.mjs"
+  },
+  "devDependencies": {
+    "ajv": "8.20.0"
+  }
+}

@@ -1,0 +1,288 @@
+{
+  "projectId": "library",
+  "snapshotId": "library-v1",
+  "documentId": "library-rules-v1",
+  "nodes": [
+    {
+      "id": "createMember",
+      "kind": "Operation",
+      "line": 3
+    },
+    {
+      "id": "importBook",
+      "kind": "Operation",
+      "line": 4
+    },
+    {
+      "id": "borrowBook",
+      "kind": "Operation",
+      "line": 5
+    },
+    {
+      "id": "returnLoan",
+      "kind": "Operation",
+      "line": 6
+    },
+    {
+      "id": "memberId",
+      "kind": "Value",
+      "line": 3
+    },
+    {
+      "id": "bookId",
+      "kind": "Value",
+      "line": 4
+    },
+    {
+      "id": "loanId",
+      "kind": "Value",
+      "line": 5
+    },
+    {
+      "id": "import-metadata",
+      "kind": "BusinessRule",
+      "line": 4
+    },
+    {
+      "id": "borrow-stock",
+      "kind": "BusinessRule",
+      "line": 5
+    },
+    {
+      "id": "return-once",
+      "kind": "BusinessRule",
+      "line": 8
+    },
+    {
+      "id": "borrow-idempotency",
+      "kind": "BusinessRule",
+      "line": 7
+    },
+    {
+      "id": "vendor-timeout",
+      "kind": "BusinessRule",
+      "line": 12
+    },
+    {
+      "id": "book-by-id",
+      "kind": "DbCheck",
+      "line": 15
+    },
+    {
+      "id": "loan-by-id",
+      "kind": "DbCheck",
+      "line": 15
+    },
+    {
+      "id": "loan-count-by-book",
+      "kind": "DbCheck",
+      "line": 15
+    },
+    {
+      "id": "book-count-by-isbn",
+      "kind": "DbCheck",
+      "line": 15
+    },
+    {
+      "id": "library-rules-v1",
+      "kind": "SourceDocumentVersion",
+      "line": 1
+    },
+    {
+      "id": "book-catalog",
+      "kind": "ExternalService",
+      "line": 4
+    }
+  ],
+  "edges": [
+    {
+      "id": "returnLoan-REQUIRES-borrowBook",
+      "type": "REQUIRES",
+      "from": "returnLoan",
+      "to": "borrowBook",
+      "line": 6
+    },
+    {
+      "id": "borrowBook-REQUIRES-createMember",
+      "type": "REQUIRES",
+      "from": "borrowBook",
+      "to": "createMember",
+      "line": 5
+    },
+    {
+      "id": "borrowBook-REQUIRES-importBook",
+      "type": "REQUIRES",
+      "from": "borrowBook",
+      "to": "importBook",
+      "line": 5
+    },
+    {
+      "id": "createMember-PRODUCES-memberId",
+      "type": "PRODUCES",
+      "from": "createMember",
+      "to": "memberId",
+      "line": 3
+    },
+    {
+      "id": "importBook-PRODUCES-bookId",
+      "type": "PRODUCES",
+      "from": "importBook",
+      "to": "bookId",
+      "line": 4
+    },
+    {
+      "id": "borrowBook-PRODUCES-loanId",
+      "type": "PRODUCES",
+      "from": "borrowBook",
+      "to": "loanId",
+      "line": 5
+    },
+    {
+      "id": "borrowBook-CONSUMES-memberId",
+      "type": "CONSUMES",
+      "from": "borrowBook",
+      "to": "memberId",
+      "line": 5
+    },
+    {
+      "id": "borrowBook-CONSUMES-bookId",
+      "type": "CONSUMES",
+      "from": "borrowBook",
+      "to": "bookId",
+      "line": 5
+    },
+    {
+      "id": "returnLoan-CONSUMES-loanId",
+      "type": "CONSUMES",
+      "from": "returnLoan",
+      "to": "loanId",
+      "line": 6
+    },
+    {
+      "id": "import-metadata-APPLIES_TO-importBook",
+      "type": "APPLIES_TO",
+      "from": "import-metadata",
+      "to": "importBook",
+      "line": 4
+    },
+    {
+      "id": "import-metadata-VERIFIED_BY-book-by-id",
+      "type": "VERIFIED_BY",
+      "from": "import-metadata",
+      "to": "book-by-id",
+      "line": 15
+    },
+    {
+      "id": "import-metadata-DERIVED_FROM-library-rules-v1",
+      "type": "DERIVED_FROM",
+      "from": "import-metadata",
+      "to": "library-rules-v1",
+      "line": 4
+    },
+    {
+      "id": "borrow-stock-APPLIES_TO-borrowBook",
+      "type": "APPLIES_TO",
+      "from": "borrow-stock",
+      "to": "borrowBook",
+      "line": 5
+    },
+    {
+      "id": "borrow-stock-VERIFIED_BY-book-by-id",
+      "type": "VERIFIED_BY",
+      "from": "borrow-stock",
+      "to": "book-by-id",
+      "line": 15
+    },
+    {
+      "id": "borrow-stock-DERIVED_FROM-library-rules-v1",
+      "type": "DERIVED_FROM",
+      "from": "borrow-stock",
+      "to": "library-rules-v1",
+      "line": 5
+    },
+    {
+      "id": "return-once-APPLIES_TO-returnLoan",
+      "type": "APPLIES_TO",
+      "from": "return-once",
+      "to": "returnLoan",
+      "line": 8
+    },
+    {
+      "id": "return-once-VERIFIED_BY-book-by-id",
+      "type": "VERIFIED_BY",
+      "from": "return-once",
+      "to": "book-by-id",
+      "line": 15
+    },
+    {
+      "id": "return-once-DERIVED_FROM-library-rules-v1",
+      "type": "DERIVED_FROM",
+      "from": "return-once",
+      "to": "library-rules-v1",
+      "line": 8
+    },
+    {
+      "id": "borrow-idempotency-APPLIES_TO-borrowBook",
+      "type": "APPLIES_TO",
+      "from": "borrow-idempotency",
+      "to": "borrowBook",
+      "line": 7
+    },
+    {
+      "id": "borrow-idempotency-VERIFIED_BY-loan-count-by-book",
+      "type": "VERIFIED_BY",
+      "from": "borrow-idempotency",
+      "to": "loan-count-by-book",
+      "line": 15
+    },
+    {
+      "id": "borrow-idempotency-DERIVED_FROM-library-rules-v1",
+      "type": "DERIVED_FROM",
+      "from": "borrow-idempotency",
+      "to": "library-rules-v1",
+      "line": 7
+    },
+    {
+      "id": "vendor-timeout-APPLIES_TO-importBook",
+      "type": "APPLIES_TO",
+      "from": "vendor-timeout",
+      "to": "importBook",
+      "line": 12
+    },
+    {
+      "id": "vendor-timeout-VERIFIED_BY-book-count-by-isbn",
+      "type": "VERIFIED_BY",
+      "from": "vendor-timeout",
+      "to": "book-count-by-isbn",
+      "line": 15
+    },
+    {
+      "id": "vendor-timeout-DERIVED_FROM-library-rules-v1",
+      "type": "DERIVED_FROM",
+      "from": "vendor-timeout",
+      "to": "library-rules-v1",
+      "line": 12
+    },
+    {
+      "id": "borrow-stock-VERIFIED_BY-loan-by-id",
+      "type": "VERIFIED_BY",
+      "from": "borrow-stock",
+      "to": "loan-by-id",
+      "line": 5
+    },
+    {
+      "id": "return-once-VERIFIED_BY-loan-by-id",
+      "type": "VERIFIED_BY",
+      "from": "return-once",
+      "to": "loan-by-id",
+      "line": 6
+    },
+    {
+      "id": "importBook-CALLS-book-catalog",
+      "type": "CALLS",
+      "from": "importBook",
+      "to": "book-catalog",
+      "line": 4
+    }
+  ]
+}
