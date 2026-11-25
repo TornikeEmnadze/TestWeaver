@@ -5,7 +5,7 @@ import { validateScenario, contentHash } from '../validate.mjs';
 
 const fixture = () => JSON.parse(readFileSync(new URL('../examples/valid-foundation.json', import.meta.url)));
 test('valid fixture binds extracted value into later request', () => assert.equal(validateScenario(fixture()).valid, true));
-for (const name of ['library-cycle', 'vendor-timeout']) {
+for (const name of ['library-cycle', 'vendor-timeout', 'catalog-errors']) {
   test(`${name} uses the shared scenario contract`, () => {
     const scenario = JSON.parse(readFileSync(new URL(`../../fixtures/library-context/${name}.json`, import.meta.url)));
     const result = validateScenario(scenario);

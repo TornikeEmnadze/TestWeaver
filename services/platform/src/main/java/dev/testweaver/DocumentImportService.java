@@ -83,6 +83,14 @@ class DocumentImportService {
         }
     }
 
+    List<Map<String,Object>> projects() {
+        return db.queryForList("""
+                SELECT c.project_id, c.active_snapshot_id FROM project_context_state c
+                JOIN document_import i ON i.project_id=c.project_id AND i.snapshot_id=c.source_snapshot_id
+                ORDER BY i.created_at DESC, c.project_id
+                """);
+    }
+
     List<Map<String,Object>> list() throws Exception {
         var result = new ArrayList<Map<String,Object>>();
         for (var row : db.queryForList("SELECT i.project_id,i.snapshot_id,i.job_id,i.documents::text,i.warnings::text,i.created_at,s.import_status,s.node_count,s.edge_count "

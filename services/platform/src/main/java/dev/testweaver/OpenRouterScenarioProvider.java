@@ -82,7 +82,7 @@ class OpenRouterScenarioProvider implements ScenarioProvider {
         } catch (NumberFormatException e) { return null; }
     }
     public Result generate(Request request) throws Exception {
-        return generateJson(ScenarioPrompt.input(json,request),ScenarioPrompt.instructions(),ScenarioPrompt.VERSION,6000);
+        return generateJson(ScenarioPrompt.input(json,request),ScenarioPrompt.instructions(request),ScenarioPrompt.VERSION,6000);
     }
     public Result generateJson(ObjectNode data,String instructions,String version,int maxOutputTokens) throws Exception {
         if (!available()) throw new IllegalArgumentException("Configure AI_OPENROUTER_API_KEY before making a live request.");

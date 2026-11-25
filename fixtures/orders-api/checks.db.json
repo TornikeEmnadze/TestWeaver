@@ -1,0 +1,18 @@
+{
+  "queries": {
+    "order-state": {
+      "description": "Read an order's persisted status",
+      "sql": "SELECT status FROM tw_contract_demo.orders WHERE id = CAST(? AS integer)",
+      "parameters": [
+        "orderId"
+      ]
+    },
+    "order-count": {
+      "description": "Count rows for a deleted order",
+      "sql": "SELECT count(*) AS count FROM tw_contract_demo.orders WHERE id = CAST(? AS integer)",
+      "parameters": [
+        "orderId"
+      ]
+    }
+  }
+}

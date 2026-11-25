@@ -8,7 +8,7 @@ Capstone progress through Milestone 2
 
 TestWeaver is the prototype built to investigate this question. It turns reviewed documentation into scenario JSON, generates a Java Maven test project, executes real REST Assured and PostgreSQL checks, and retains the results. Neo4j is mandatory for dependency and requirement retrieval.
 
-The executable scope is currently **the maintained library application**: importing a book, creating a member, borrowing and returning a loan. Uploads accept supported OpenAPI JSON and Markdown/text, but importing an arbitrary API does **not** make that application executable. Test generation still depends on maintained library API adapters and named database mappings. New applications require those adapters and mappings to be implemented.
+TestWeaver can export REST Assured tests for a supported uploaded HTTP API. The operator supplies its test deployment URL, credentials and any named PostgreSQL checks. The built-in worker runs the library demo. An order fulfillment example exercises the independent Maven export on a second domain.
 
 Three kinds of progress must be read separately:
 
@@ -76,7 +76,7 @@ PostgreSQL and Neo4j serve different purposes. PostgreSQL is the durable source 
 
 ## Document extraction and review
 
-Imports accept OpenAPI 3.0/3.1 JSON and Markdown or plain text, with at most five files, one megabyte per file and two megabytes in total. Text is normalized and hashed. PostgreSQL preserves immutable document versions; database triggers reject attempts to alter saved source content. The parser validates the supported OpenAPI structure, unique operation IDs and local references. It rejects remote references and does not fetch arbitrary URLs.
+Imports accept OpenAPI 3.0/3.1 and Swagger 2.0 in JSON or YAML, Markdown or plain text, and optional named database mappings, with at most five files, one megabyte per file and two megabytes in total. Text is normalized and hashed. PostgreSQL preserves immutable document versions; database triggers reject attempts to alter saved source content. The parser validates the supported OpenAPI structure, unique operation IDs and local references. It rejects remote references and does not fetch arbitrary URLs.
 
 Parsed operations first enter Neo4j as UNREVIEWED facts. They cannot supply approved planning context. A reviewer can add facts manually, load the explicitly labeled library fixture candidates, or request Gemini or OpenRouter extraction. The general extraction path reads the uploaded documents themselves; it does not require a known fixture hash. Its prompt contains numbered source lines, parsed operation IDs, maintained DB mappings and reusable feedback, with a 200 KB budget.
 
@@ -100,7 +100,7 @@ The exported archive is a conventional Maven project. Under src/main/java, it se
 
 This organization follows the Booker API examples in the supplied REST Assured homework repository and the test-to-steps separation in the Playwright homework repository. Playwright is a design reference, not a runtime dependency. Generated code uses REST Assured, TestNG, Lombok, Hamcrest and Allure.
 
-The generator supports the maintained library operations and named database mappings. Importing an unrelated OpenAPI file does not create a new executable adapter automatically. The exported tests contain their scenario and evidence resources and can run independently of Neo4j; graph retrieval occurs during preparation and planning, not inside the test executable.
+The uploaded-API generator reads operation schemas, parameters and named database mappings from the reviewed context. On November 18, an authored order suite exported through this path passed seven reference steps and caught a missing dispatch update in PostgreSQL. This verifies execution in a second domain. In a separate live Gemini trial, validation rejected two order drafts. Declaring the missing integer order ID in the second draft produced a separate reviewed export. Its single creation test compiled and passed against a local HTTP fixture. Two subsequent calls returned HTTP 503. An unchanged live order draft and AI detection of the dispatch defect remain unverified. The exported tests contain their scenario and evidence resources and can run independently of Neo4j; graph retrieval occurs during preparation and planning, not inside the test executable.
 
 ## Execution results, artifacts and feedback
 
@@ -137,7 +137,7 @@ Three development scenario-planning calls are recorded: two raw drafts failed va
 
 The unchanged six-step scenario used planning prompt v3. The later architecture-aware v4 prompt has not had another live planning trial. That six-step scenario omitted inventory and duplicate-operation checks despite the planning instructions. An early extraction returned only a subset of rules. Another extraction found dependencies and a contradiction but referenced DB-check nodes it omitted; that output was rejected, explicitly corrected during graph review and retained as a failed original. These outcomes show why source review and coverage evaluation remain necessary.
 
-Outstanding work includes wider negative/concurrent workflow coverage, cancellation, worker-crash recovery and cleanup, artifact retention, delayed-poll exhaustion tests, an independent reference suite and controlled repeated evaluation. Fresh installation on another machine with empty database volumes remains unverified. The app is a local academic prototype, not a multi-user hosted service.
+Outstanding work includes additional negative/concurrent cases, artifact retention, an independent reference suite and controlled repeated evaluation. The November 14 development update below records cancellation, worker recovery, catalog-error coverage and polling checks. Fresh installation on another machine with empty database volumes remains unverified. The app is a local academic prototype, not a multi-user hosted service.
 
 ## Reproduction and repository handoff
 
@@ -178,6 +178,18 @@ Feature architecture notes are now an explicit supported input through the exist
 Reviewed architecture facts use the same graph types and immutable citations as business rules. A new external-calls query retrieves CALLS relationships, and planning prompts now retain that evidence alongside rules and DB checks. A real integration check imported the architecture example, reviewed its catalog-call and timeout-rollback statements, and retrieved them from Neo4j with their source lines. A unit test verifies that those external-call facts reach the compact planning prompt.
 
 Architecture documents may reveal test conditions missing from an endpoint contract, but this does not establish a coverage improvement by itself. The cumulative comparison below isolates the incremental value of business requirements and then architecture. Original model outputs, reviewer edits and executed coverage remain separate measures.
+
+## Milestone 3 development update — November 14, 2026
+
+The library prototype now supports queued and running cancellation, cleanup after an expired worker lease, startup health checks, and a reset command restricted to completed runs. A new ten-step generated scenario checks duplicate import identity/stock and catalog 404/502 failures with database absence assertions. Existing import/borrow/return and timeout workflows remain available.
+
+Real Docker checks passed for the 17-step reference workflow, seeded inventory defect, two-step timeout, ten-step catalog scenario and repeated-run cleanup. Separate fault injections verified compilation-error classification, polling exhaustion after three attempts, delayed success after 23 attempts, queued/running cancellation, and removal of an orphan container, volume and run-owned rows after lease expiry. Old worker leases cannot submit completion. A separate paused-container check verified the actual 180-second execution deadline and subsequent cleanup. These are maintained development tests, not new AI-generated successes or controlled evaluation results.
+
+Completed executions have a shareable JSON summary containing statuses, source identifiers, timings and hashes. Request/response bodies, assertion values, logs and free-text errors are omitted; original artifacts remain local for debugging. The worker redacts its configured credentials from execution reports and logs.
+
+A separate live Open Library import and fixture cleanup passed. Its title differed from the deterministic stub, so the live check verifies connectivity and persistence without claiming the fixed metadata assertions apply to public responses. No AI provider was called during these checks. The code was tested as local changes on top of commit 7856fb6; no new commit was created.
+
+Run `npm run demo` for the maintained execution sequence, `npm run test:integration` for fault checks too, and `npm run reset:run -- JOB_UUID` to retry one completed run's cleanup. Stop other workers before the test/demo scripts. The managed worker targets the library services. Other supported APIs use the downloadable Maven project. Interactive browser verification and a fresh-machine installation remain outstanding.
 
 ## Planned evaluation
 

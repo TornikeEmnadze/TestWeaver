@@ -54,7 +54,12 @@ class ScenarioPlanningService {
         return plan(project,snapshot,workflow,providerName,null);
     }
     Map<String,Object> plan(String project,String snapshot,String workflow,String providerName,String model) throws Exception {
-        if (!Set.of("library-cycle","vendor-timeout").contains(Objects.requireNonNullElse(workflow,""))) throw new IllegalArgumentException("Unknown library workflow.");
+        return plan(project, snapshot, workflow, providerName, model, workflow, List.of());
+    }
+    Map<String,Object> plan(String project, String snapshot, String workflow, String providerName, String model, String objective, List<String> selectedOperations) throws Exception {
+        if (objective == null || objective.isBlank() || objective.length() > 2000) throw new IllegalArgumentException("Describe a test objective in 1–2000 characters.");
+        if ("api-contract".equals(workflow) && "fixture".equals(providerName)) throw new IllegalArgumentException("Choose a configured live provider for your uploaded API.");
+        if (!Set.of("library-cycle","vendor-timeout","api-contract").contains(Objects.requireNonNullElse(workflow,""))) throw new IllegalArgumentException("Unknown planning workflow.");
         ScenarioProvider provider=providers.get(providerName);
         if (provider==null || !provider.available()) throw new IllegalArgumentException("Selected provider is unavailable. Configure it explicitly or choose fixture mode; no fallback is automatic.");
         if (provider instanceof OpenRouterScenarioProvider router) provider=router.select(model);
@@ -66,12 +71,27 @@ class ScenarioPlanningService {
         int providerInvocations=0;
         try {
             ArrayNode context=json.createArrayNode();
-            List<String> operations=workflow.equals("vendor-timeout") ? List.of("importBook") : List.of("createMember","importBook","borrowBook","returnLoan");
-            for (String operation : operations) context.add(json.valueToTree(graph.retrieve(project,snapshot,operation)));
+            List<String> operations;
+            if ("api-contract".equals(workflow)) {
+                Set<String> available = new LinkedHashSet<>();
+                for (JsonNode node : json.valueToTree(graph.inspect(project, snapshot)).path("nodes"))
+                    if (node.path("kind").asText().equals("Operation") && node.path("reviewStatus").asText().equals("APPROVED"))
+                        available.add(node.path("id").asText());
+                operations = selectedOperations == null || selectedOperations.isEmpty() ? new ArrayList<>(available) : new ArrayList<>(new LinkedHashSet<>(selectedOperations));
+                if (operations.isEmpty() || !available.containsAll(operations)) throw new IllegalArgumentException("Select operations from the approved contract.");
+            } else operations=workflow.equals("vendor-timeout") ? List.of("importBook") : List.of("createMember","importBook","borrowBook","returnLoan");
+            for (int index = 0; index < operations.size(); index++) {
+                JsonNode bundle = json.valueToTree(graph.retrieve(project, snapshot, operations.get(index)));
+                context.add(bundle);
+                if ("api-contract".equals(workflow)) {
+                    for (JsonNode path : bundle.path("prerequisites")) for (JsonNode node : path.path("nodes"))
+                        if (node.path("kind").asText().equals("Operation") && !operations.contains(node.path("id").asText())) operations.add(node.path("id").asText());
+                }
+            }
             save(job,"graph-context.json",context);
             JsonNode feedback=jobs.feedbackContext(project,workflow);
             if (context.toString().length()>150000 || feedback.toString().length()>65000) throw new IllegalArgumentException("Context exceeds the planning budget; narrow the graph or reusable feedback first.");
-            var request=new ScenarioProvider.Request(project,snapshot,workflow,context,feedback);
+            var request=new ScenarioProvider.Request(project,snapshot,workflow,context,feedback,objective);
             save(job,"planning-input.json",json.valueToTree(request));
             save(job,"provider-attempt.json",json.valueToTree(provider.settings()));
             stage="provider";

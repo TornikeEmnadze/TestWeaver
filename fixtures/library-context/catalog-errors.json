@@ -1,0 +1,348 @@
+{
+  "schemaVersion": "1.0",
+  "id": "catalog-errors",
+  "version": 1,
+  "name": "Duplicate imports and catalog errors",
+  "objective": "Verify import idempotency and no partial rows after catalog failures",
+  "projectId": "library",
+  "contextSnapshotId": "library-v1",
+  "graphSnapshotId": "library-v1",
+  "retrievedContextRef": "pending",
+  "generationMode": "MANUAL_FIXTURE",
+  "environmentRef": "demo-library",
+  "credentialRefs": [
+    "assertion-db"
+  ],
+  "sourceRefs": [
+    {
+      "id": "library-rules",
+      "documentVersionId": "library-rules-v1",
+      "contentSha256": "d171185dad49fc45d95e965a9ca0be0a81b17c4689156800cc55f3a1498f7d55",
+      "locator": {
+        "lineStart": 2,
+        "lineEnd": 15
+      }
+    }
+  ],
+  "preconditions": [
+    "Use a fresh run UUID and the deterministic catalog stub."
+  ],
+  "fixtures": [
+    "isolated-library-run"
+  ],
+  "variables": [
+    {
+      "name": "bookId",
+      "valueType": "string"
+    }
+  ],
+  "assumptions": [],
+  "unresolvedQuestions": [],
+  "steps": [
+    {
+      "id": "import",
+      "type": "http",
+      "operationId": "importBook",
+      "dependsOn": [],
+      "body": {
+        "isbn": {
+          "valueType": "string",
+          "literal": "9780140328721"
+        }
+      },
+      "parameters": {},
+      "expectedStatus": 200,
+      "extract": [
+        {
+          "variable": "bookId",
+          "path": "$.id",
+          "valueType": "string"
+        }
+      ],
+      "assertions": [],
+      "sourceRefs": [
+        "library-rules"
+      ]
+    },
+    {
+      "id": "repeat-import",
+      "type": "http",
+      "operationId": "importBook",
+      "dependsOn": [
+        "import"
+      ],
+      "body": {
+        "isbn": {
+          "valueType": "string",
+          "literal": "9780140328721"
+        }
+      },
+      "parameters": {},
+      "expectedStatus": 200,
+      "extract": [],
+      "assertions": [
+        {
+          "path": "$.id",
+          "operator": "equals",
+          "expected": {
+            "fromVariable": "bookId"
+          },
+          "sourceRefs": [
+            "library-rules"
+          ]
+        }
+      ],
+      "sourceRefs": [
+        "library-rules"
+      ]
+    },
+    {
+      "id": "single-book",
+      "type": "db-check",
+      "dependsOn": [
+        "repeat-import"
+      ],
+      "sourceRefs": [
+        "library-rules"
+      ],
+      "check": {
+        "queryId": "book-count-by-isbn",
+        "parameters": {
+          "isbn": {
+            "valueType": "string",
+            "literal": "9780140328721"
+          }
+        },
+        "assertion": {
+          "path": "$.count",
+          "operator": "equals",
+          "expected": {
+            "valueType": "integer",
+            "literal": 1
+          },
+          "sourceRefs": [
+            "library-rules"
+          ]
+        }
+      }
+    },
+    {
+      "id": "initial-stock",
+      "type": "db-check",
+      "dependsOn": [
+        "single-book"
+      ],
+      "sourceRefs": [
+        "library-rules"
+      ],
+      "check": {
+        "queryId": "book-by-id",
+        "parameters": {
+          "bookId": {
+            "fromVariable": "bookId"
+          }
+        },
+        "assertion": {
+          "path": "$.availableCopies",
+          "operator": "equals",
+          "expected": {
+            "valueType": "integer",
+            "literal": 1
+          },
+          "sourceRefs": [
+            "library-rules"
+          ]
+        }
+      }
+    },
+    {
+      "id": "missing-catalog-book",
+      "type": "http",
+      "operationId": "importBook",
+      "dependsOn": [],
+      "body": {
+        "isbn": {
+          "valueType": "string",
+          "literal": "0000000000002"
+        }
+      },
+      "parameters": {},
+      "expectedStatus": 404,
+      "extract": [],
+      "assertions": [
+        {
+          "path": "$.code",
+          "operator": "equals",
+          "expected": {
+            "valueType": "string",
+            "literal": "CATALOG_BOOK_NOT_FOUND"
+          },
+          "sourceRefs": [
+            "library-rules"
+          ]
+        }
+      ],
+      "sourceRefs": [
+        "library-rules"
+      ]
+    },
+    {
+      "id": "missing-catalog-book-no-book",
+      "type": "db-check",
+      "dependsOn": [
+        "missing-catalog-book"
+      ],
+      "sourceRefs": [
+        "library-rules"
+      ],
+      "check": {
+        "queryId": "book-count-by-isbn",
+        "parameters": {
+          "isbn": {
+            "valueType": "string",
+            "literal": "0000000000002"
+          }
+        },
+        "assertion": {
+          "path": "$.count",
+          "operator": "equals",
+          "expected": {
+            "valueType": "integer",
+            "literal": 0
+          },
+          "sourceRefs": [
+            "library-rules"
+          ]
+        }
+      }
+    },
+    {
+      "id": "malformed-catalog",
+      "type": "http",
+      "operationId": "importBook",
+      "dependsOn": [],
+      "body": {
+        "isbn": {
+          "valueType": "string",
+          "literal": "0000000000003"
+        }
+      },
+      "parameters": {},
+      "expectedStatus": 502,
+      "extract": [],
+      "assertions": [
+        {
+          "path": "$.code",
+          "operator": "equals",
+          "expected": {
+            "valueType": "string",
+            "literal": "CATALOG_INVALID_RESPONSE"
+          },
+          "sourceRefs": [
+            "library-rules"
+          ]
+        }
+      ],
+      "sourceRefs": [
+        "library-rules"
+      ]
+    },
+    {
+      "id": "malformed-catalog-no-book",
+      "type": "db-check",
+      "dependsOn": [
+        "malformed-catalog"
+      ],
+      "sourceRefs": [
+        "library-rules"
+      ],
+      "check": {
+        "queryId": "book-count-by-isbn",
+        "parameters": {
+          "isbn": {
+            "valueType": "string",
+            "literal": "0000000000003"
+          }
+        },
+        "assertion": {
+          "path": "$.count",
+          "operator": "equals",
+          "expected": {
+            "valueType": "integer",
+            "literal": 0
+          },
+          "sourceRefs": [
+            "library-rules"
+          ]
+        }
+      }
+    },
+    {
+      "id": "upstream-failure",
+      "type": "http",
+      "operationId": "importBook",
+      "dependsOn": [],
+      "body": {
+        "isbn": {
+          "valueType": "string",
+          "literal": "0000000000004"
+        }
+      },
+      "parameters": {},
+      "expectedStatus": 502,
+      "extract": [],
+      "assertions": [
+        {
+          "path": "$.code",
+          "operator": "equals",
+          "expected": {
+            "valueType": "string",
+            "literal": "CATALOG_FAILURE"
+          },
+          "sourceRefs": [
+            "library-rules"
+          ]
+        }
+      ],
+      "sourceRefs": [
+        "library-rules"
+      ]
+    },
+    {
+      "id": "upstream-failure-no-book",
+      "type": "db-check",
+      "dependsOn": [
+        "upstream-failure"
+      ],
+      "sourceRefs": [
+        "library-rules"
+      ],
+      "check": {
+        "queryId": "book-count-by-isbn",
+        "parameters": {
+          "isbn": {
+            "valueType": "string",
+            "literal": "0000000000004"
+          }
+        },
+        "assertion": {
+          "path": "$.count",
+          "operator": "equals",
+          "expected": {
+            "valueType": "integer",
+            "literal": 0
+          },
+          "sourceRefs": [
+            "library-rules"
+          ]
+        }
+      }
+    }
+  ],
+  "cleanupRefs": [
+    "delete-run-data"
+  ],
+  "approval": {
+    "status": "DRAFT"
+  }
+}

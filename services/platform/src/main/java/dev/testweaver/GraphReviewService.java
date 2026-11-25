@@ -41,14 +41,25 @@ class GraphReviewService {
         JsonNode parsed=json.readTree((String)sourceSnapshot(project,snapshot).get("canonical_json"));
         ObjectNode prompt=json.createObjectNode().put("project",project).put("sourceSnapshot",snapshot);
         ArrayNode documents=prompt.putArray("documents"), operations=prompt.putArray("operations");
-        for (var source : sourceMap.values()) {
-            ObjectNode document=documents.addObject().put("documentId",source.id()).put("sha256",source.hash());
+        for (JsonNode info : parsed.path("nodes")) {
+            if (!info.path("kind").asText().equals("SourceDocumentVersion")) continue;
+            var source = sourceMap.get(info.path("id").asText());
+            ObjectNode document=documents.addObject().put("documentId",source.id()).put("name",info.path("name").asText())
+                    .put("kind",info.path("documentKind").asText()).put("sha256",source.hash());
             ArrayNode lines=document.putArray("lines");
             String[] body=source.body().split("\n",-1);
             for (int line=0;line<body.length;line++) lines.addObject().put("line",line+1).put("text",body[line]);
         }
-        for (JsonNode node : parsed.path("nodes")) if (node.path("kind").asText().equals("Operation")) operations.add(node);
-        prompt.set("dbMappings",json.readTree(SeedSnapshot.resource("library/db-checks.json")));
+        ArrayNode existing = prompt.putArray("existingNodes");
+        for (JsonNode node : parsed.path("nodes")) {
+            existing.addObject().put("id",node.path("id").asText()).put("kind",node.path("kind").asText());
+            if (node.path("kind").asText().equals("Operation"))
+                operations.addObject().put("id",node.path("id").asText()).put("method",node.path("method").asText()).put("path",node.path("path").asText());
+        }
+        ObjectNode mappings = prompt.putObject("dbMappings");
+        for (JsonNode node : parsed.path("nodes")) if (node.has("mappingJson")) mappings.set(node.path("id").asText(), json.readTree(node.path("mappingJson").asText()));
+        if (sourceMap.values().stream().anyMatch(source -> source.body().equals(libraryRules())))
+            mappings.setAll((ObjectNode)json.readTree(SeedSnapshot.resource("library/db-checks.json")).path("queries"));
         prompt.set("feedback",jobs.feedbackContext(project,"graph-review"));
         if (prompt.toString().length()>200000) throw new IllegalArgumentException("Extraction exceeds the 200 KB prompt budget. Import a smaller document set.");
         UUID job=jobs.contextJob("EXTRACTION",project,"graph-review");
@@ -73,13 +84,15 @@ class GraphReviewService {
             EvidenceConflicts.detect(review).forEach(conflicts::add);
             // Validate source ranges, endpoints and mappings without rejecting reviewable disagreements.
             ObjectNode structural=review.deepCopy(); structural.putArray("conflicts");
-            builder.build(project,"candidate-validation",parsed,structural,sourceMap,true);
+            var candidateGraph = builder.build(project,"candidate-validation",parsed,structural,sourceMap,true);
+            var coverageNotes = ExtractionCoverage.notes(candidateGraph,json);
             if (!snapshot.equals(state(project).get("source_snapshot_id"))) throw stale();
             save(job,"candidate-review.json",review);
             var summary=json.createObjectNode().put("mode","AI_EXTRACTION").put("provider",provider.name()).put("sourceSnapshotId",snapshot)
                     .put("candidateNodes",review.path("nodes").size()).put("conflicts",conflicts.size()).put("requiresReview",true);
+            summary.set("coverageNotes",json.valueToTree(coverageNotes));
             jobs.finish(job,"PASSED",summary);
-            return Map.of("jobId",job,"review",review,"mode","AI_EXTRACTION");
+            return Map.of("jobId",job,"review",review,"mode","AI_EXTRACTION","coverageNotes",coverageNotes);
         } catch (Exception e) {
             save(job,"generation-error.json",json.valueToTree(Map.of("provider",provider.name(),"stage",stage,"errorType",e.getClass().getSimpleName(),"retryCount",0,"fallbackTriggered",false,"providerInvocations",1,"latencyMs",(System.nanoTime()-started)/1_000_000)));
             jobs.fail(job,"Extraction failed: "+Objects.requireNonNullElse(e.getMessage(),e.getClass().getSimpleName()).substring(0,Math.min(1500,Objects.requireNonNullElse(e.getMessage(),e.getClass().getSimpleName()).length())));
@@ -90,6 +103,11 @@ class GraphReviewService {
             }
             return Map.of("jobId",job,"status","ERROR");
         }
+    }
+
+    private static String libraryRules() {
+        try { return SeedSnapshot.resource("library/business-rules.md"); }
+        catch (Exception e) { throw new IllegalStateException(e); }
     }
 
     Map<String,Object> draft(String project, String snapshot) throws Exception {

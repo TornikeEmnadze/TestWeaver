@@ -17,7 +17,11 @@
     "build": "npm run build --workspace apps/web",
     "dev": "npm run dev --workspace apps/web",
     "worker": "node runner/worker.mjs",
-    "check:evidence": "node scripts/check-evidence.mjs"
+    "check:evidence": "node scripts/check-evidence.mjs",
+    "worker:check": "node runner/worker.mjs --check",
+    "demo": "node scripts/smoke-m3.mjs --demo",
+    "test:integration": "node scripts/smoke-m3.mjs",
+    "reset:run": "node runner/worker.mjs --reset"
   },
   "devDependencies": {
     "ajv": "8.20.0"

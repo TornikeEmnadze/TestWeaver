@@ -20,8 +20,8 @@ class JobService {
     private final ProjectGenerator generator;
     private final TransactionTemplate tx;
     private final ScenarioValidator validator;
-    private static final Set<String> WORKFLOWS = Set.of("library-cycle", "vendor-timeout");
-    private static final Set<String> TERMINAL = Set.of("PASSED", "FAILED", "ERROR", "TIMED_OUT");
+    private static final Set<String> WORKFLOWS = Set.of("library-cycle", "vendor-timeout", "catalog-errors");
+    private static final Set<String> TERMINAL = Set.of("PASSED", "FAILED", "ERROR", "CANCELLED", "TIMED_OUT");
 
     JobService(JdbcTemplate db, ObjectMapper json, FoundationService graph, ProjectGenerator generator, TransactionTemplate tx, ScenarioValidator validator) {
         this.db = db; this.json = json; this.graph = graph; this.generator = generator; this.tx = tx; this.validator=validator;
@@ -29,8 +29,8 @@ class JobService {
 
     Map<String,Object> prepare(String workflow) throws Exception {
         if (workflow == null || !WORKFLOWS.contains(workflow)) throw bad("Unknown workflow");
-        JsonNode feedback = feedbackContext(workflow);
-        UUID jobId = newJob("SCENARIO", null, workflow, "reference", feedback, "RUNNING");
+        JsonNode feedback = feedbackContext("library", workflow);
+        UUID jobId = newJob("library", "SCENARIO", null, workflow, "reference", feedback, "RUNNING");
         try {
             ObjectNode scenario = (ObjectNode) json.readTree(SeedSnapshot.resource("library/" + workflow + ".json"));
             ArrayNode context = json.createArrayNode();
@@ -74,11 +74,11 @@ class JobService {
         for (JsonNode question : body.path("unresolvedQuestions")) if (question.path("required").asBoolean()) throw conflict("Required questions are unresolved");
         ObjectNode approval = body.putObject("approval");
         approval.put("status", "APPROVED").put("scenarioVersion", body.path("version").asInt())
-                .put("contextSnapshotId", body.path("contextSnapshotId").asText()).put("mappingVersion", "library-mappings-v1")
+                .put("contextSnapshotId", body.path("contextSnapshotId").asText()).put("mappingVersion", ApiContract.uploaded(body) ? "uploaded-mappings-v1" : "library-mappings-v1")
                 .put("reviewer", "local-user").put("approvedAt", Instant.now().toString()).put("contentSha256", expectedHash);
         validator.validate(body);
         verifySources(body);
-        generator.files(body,json.createArrayNode());
+        generator.files(body,json.createArrayNode(), context(body));
         tx.executeWithoutResult(status -> {
             db.queryForList("SELECT id FROM scenario_version WHERE id=? FOR UPDATE",id);
             if (db.queryForObject("SELECT superseded_by FROM scenario_version WHERE id=?",UUID.class,id)!=null) throw conflict("A newer scenario version exists.");
@@ -101,6 +101,7 @@ class JobService {
         body.putObject("approval").put("status","DRAFT");
         ArrayNode context=context(body);
         ContextGrounding.validate(body,context);
+        if (ApiContract.uploaded(body)) ApiContract.validate(body, context, json);
         UUID job=UUID.randomUUID();
         body.put("retrievedContextRef","job:"+job);
         validator.validate(body); verifySources(body);
@@ -137,15 +138,16 @@ class JobService {
         ObjectNode body=proposed.deepCopy();
         UUID id=UUID.randomUUID();
         body.put("id","scenario-"+id).put("version",1).put("projectId",project).put("contextSnapshotId",snapshot).put("graphSnapshotId",snapshot)
-                .put("generationMode","CONTEXT_ENRICHED").put("retrievedContextRef","job:"+job).put("environmentRef","demo-library");
-        body.putArray("credentialRefs").add("assertion-db"); body.putArray("fixtures").add("isolated-library-run");
-        body.putArray("cleanupRefs").add("delete-run-data");
+                .put("generationMode","CONTEXT_ENRICHED").put("retrievedContextRef","job:"+job).put("environmentRef",workflow.equals("api-contract") ? "uploaded-api" : "demo-library");
+        body.putArray("credentialRefs"); body.putArray("fixtures"); body.putArray("cleanupRefs");
+        if (!ApiContract.uploaded(body)) {
+            ((ArrayNode)body.path("credentialRefs")).add("assertion-db"); ((ArrayNode)body.path("fixtures")).add("isolated-library-run");
+            ((ArrayNode)body.path("cleanupRefs")).add("delete-run-data");
+        }
         body.putObject("approval").put("status","DRAFT");
         validator.validate(body); verifySources(body);
-        Set<String> retrieved=new HashSet<>();
         ContextGrounding.validate(body,context);
-        for (JsonNode bundle : context) retrieved.add(bundle.path("operationId").asText());
-        for (JsonNode step : body.path("steps")) if (step.has("operationId") && !retrieved.contains(step.path("operationId").asText())) throw bad("Provider used an operation outside the retrieved context.");
+        if (ApiContract.uploaded(body)) ApiContract.validate(body, context, json);
         String hash=scenarioHash(body);
         return tx.execute(status -> {
             graph.requireCurrent(project,snapshot);
@@ -175,7 +177,7 @@ class JobService {
             if (!ref.path("contentSha256").asText().equals(source.get("content_sha256"))) throw bad("Source hash does not match the immutable document.");
             JsonNode locator=ref.path("locator");
             if (locator.has("lineEnd") && locator.path("lineEnd").asInt()>((String)source.get("body")).split("\n",-1).length) throw bad("Source line does not exist.");
-            if (locator.has("jsonPointer") && json.readTree((String)source.get("body")).at(locator.path("jsonPointer").asText()).isMissingNode()) throw bad("Source JSON pointer does not exist.");
+            if (locator.has("jsonPointer") && ApiContract.read((String)source.get("body")).at(locator.path("jsonPointer").asText()).isMissingNode()) throw bad("Source JSON pointer does not exist.");
         }
     }
 
@@ -191,13 +193,14 @@ class JobService {
                 artifact(jobId, "tests.zip", "application/zip", zip);
                 artifact(jobId, "scenario.json", "application/json", bytes(files.get(ProjectGenerator.SCENARIO)));
                 artifact(jobId, "feedback-context.json", "application/json", bytes(feedback.toPrettyString()));
-                finish(jobId, "PASSED", json.valueToTree(Map.of("fileCount", files.size(), "priorFeedbackCount", feedback.size(), "generatorVersion", ProjectGenerator.VERSION)));
+                finish(jobId, "PASSED", json.valueToTree(Map.of("fileCount", files.size(), "priorFeedbackCount", feedback.size(), "generatorVersion", ApiContract.uploaded((JsonNode)row.get("body")) ? ApiProjectGenerator.VERSION : ProjectGenerator.VERSION)));
             });
             return Map.of("jobId", jobId);
         } catch (Exception e) { fail(jobId, "Project generation failed"); throw e; }
     }
 
     Map<String,Object> queue(UUID id, String target) throws Exception {
+        if (ApiContract.uploaded((JsonNode)scenario(id).get("body"))) throw bad("Download this project and configure its target locally. The hosted worker currently runs the library demo.");
         if (target == null || !Set.of("reference", "missing-stock-update").contains(target)) throw bad("Unknown test target");
         var row = approved(id);
         JsonNode feedback = feedbackContext((String)row.get("project_id"),(String) row.get("workflow"));
@@ -264,10 +267,6 @@ class JobService {
                 input.path("suggestion").asText(), input.path("reusable").asBoolean());
     }
 
-    private JsonNode feedbackContext(String workflow) {
-        return feedbackContext("library", workflow);
-    }
-
     JsonNode feedbackContext(String project, String workflow) {
         return json.valueToTree(db.queryForList("SELECT * FROM (SELECT DISTINCT ON (f.job_id) f.job_id,f.rating,f.worked,f.failed,f.suggestion,f.reusable,f.created_at,j.kind,j.status "
                 + "FROM job_feedback f JOIN job j ON j.id=f.job_id WHERE j.project_id=? AND j.workflow=? "
@@ -286,21 +285,29 @@ class JobService {
     Map<String,Object> claim() {
         return tx.execute(status -> {
             db.queryForList("SELECT pg_advisory_xact_lock(31874061)");
-            var expired = db.queryForList("SELECT id FROM job WHERE status='RUNNING' AND lease_until<now() FOR UPDATE");
+            var expired = db.queryForList("SELECT id FROM job WHERE kind<>'EXECUTION' AND status='RUNNING' AND lease_until<now() FOR UPDATE");
             for (var row : expired) {
                 UUID id = (UUID) row.get("id");
                 JsonNode result = json.valueToTree(Map.of("status", "TIMED_OUT", "message", "Worker lease expired; inspect the runner before retrying"));
                 artifact(id, "error.json", "application/json", bytes(result.toPrettyString()));
                 finish(id, "TIMED_OUT", result);
             }
-            var rows = db.queryForList("SELECT id,scenario_id,target,feedback_context::text FROM job WHERE kind='EXECUTION' AND status='QUEUED' "
+            var interrupted = db.queryForList("SELECT id,target,cancel_requested FROM job WHERE kind='EXECUTION' AND status='RUNNING' AND lease_until<now() ORDER BY created_at LIMIT 1 FOR UPDATE");
+            if (!interrupted.isEmpty()) {
+                var recovery = new LinkedHashMap<>(interrupted.getFirst());
+                UUID lease = UUID.randomUUID();
+                db.update("UPDATE job SET lease_token=?,lease_until=now()+interval '5 minutes' WHERE id=?",lease,recovery.get("id"));
+                recovery.put("leaseToken",lease);
+                recovery.put("cleanupOnly",Boolean.TRUE.equals(recovery.remove("cancel_requested")) ? "CANCELLED" : "TIMED_OUT");
+                return recovery;
+            }
+            var rows = db.queryForList("SELECT id,scenario_id,target FROM job WHERE kind='EXECUTION' AND status='QUEUED' "
                     + "AND NOT EXISTS (SELECT 1 FROM job WHERE kind='EXECUTION' AND status='RUNNING') ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED");
             if (rows.isEmpty()) return Map.of();
             var row = new LinkedHashMap<>(rows.getFirst());
             UUID lease = UUID.randomUUID();
             db.update("UPDATE job SET status='RUNNING',lease_token=?,lease_until=now()+interval '5 minutes' WHERE id=?", lease, row.get("id"));
             try {
-                row.remove("feedback_context");
                 approved((UUID) row.get("scenario_id"));
                 byte[] project = db.queryForObject("SELECT content FROM artifact WHERE job_id=? AND name='tests.zip'", byte[].class, row.get("id"));
                 row.put("files", generator.unzip(project));
@@ -313,20 +320,60 @@ class JobService {
         });
     }
 
-    void complete(UUID id, UUID lease, JsonNode report, String log) {
-        String outcome = report.path("status").asText();
-        if (!TERMINAL.contains(outcome) || report.toString().length() > 1000000 || log.length() > 100000) throw bad("Invalid or oversized worker report");
+    void cancel(UUID id) {
         tx.executeWithoutResult(status -> {
-            var rows = db.queryForList("SELECT id FROM job WHERE id=? AND status='RUNNING' AND lease_token=? AND lease_until>now() FOR UPDATE", id, lease);
-            if (rows.isEmpty()) throw conflict("Execution lease is no longer active");
-            artifact(id, "results.json", "application/json", bytes(report.toPrettyString()));
-            artifact(id, "runner.log", "text/plain", bytes(log));
-            finish(id, outcome, report);
+            var rows=db.queryForList("SELECT kind,status FROM job WHERE id=? FOR UPDATE",id);
+            if (rows.isEmpty()) throw missing();
+            var row=rows.getFirst();
+            if (!"EXECUTION".equals(row.get("kind"))) throw bad("Only execution jobs can be cancelled.");
+            if (TERMINAL.contains(row.get("status"))) return;
+            db.update("UPDATE job SET cancel_requested=true WHERE id=?",id);
+            if ("QUEUED".equals(row.get("status"))) {
+                var result=json.createObjectNode().put("status","CANCELLED").put("message","Cancelled before execution.");
+                artifact(id,"results.json","application/json",bytes(result.toPrettyString()));
+                finish(id,"CANCELLED",result);
+            }
         });
     }
 
-    private UUID newJob(String kind, UUID scenario, String workflow, String target, JsonNode feedback, String status) {
-        return newJob("library",kind,scenario,workflow,target,feedback,status);
+    Map<String,Object> control(UUID id, UUID lease) {
+        var rows=db.queryForList("SELECT cancel_requested FROM job WHERE id=? AND status='RUNNING' AND lease_token=? AND lease_until>now()",id,lease);
+        if (rows.isEmpty()) throw conflict("Execution lease is no longer active");
+        return Map.of("cancelRequested",rows.getFirst().get("cancel_requested"));
+    }
+
+    JsonNode publicReport(UUID id) throws Exception {
+        var job=job(id);
+        if (!"EXECUTION".equals(job.get("kind")) || !TERMINAL.contains(job.get("status"))) throw conflict("Choose a completed execution.");
+        ObjectNode output=json.createObjectNode();
+        for (String field : List.of("id","scenario_id","workflow","status","target","created_at","finished_at")) output.set(field,json.valueToTree(job.get(field)));
+        JsonNode result=(JsonNode)job.get("result");
+        for (String field : List.of("generatorVersion","runnerImage","vendorMode","inputHashes")) if (result.has(field)) output.set(field,result.get(field));
+        // Omit bodies, assertion values, logs and free-text errors from the shareable summary.
+        if (result.has("cleanup")) output.putObject("cleanup").put("status",result.path("cleanup").path("status").asText());
+        var steps=output.putArray("steps");
+        for (JsonNode step : result.path("steps")) {
+            var safe=steps.addObject();
+            for (String field : List.of("id","type","status","durationMs","operationId","queryId","sourceRefs","expectedStatus","actualStatus","attempts"))
+                if (step.has(field)) safe.set(field,step.get(field));
+        }
+        return output;
+    }
+
+    void complete(UUID id, UUID lease, JsonNode report, String log) {
+        String outcome = report.path("status").asText();
+        if (!report.isObject() || !TERMINAL.contains(outcome) || report.toString().length() > 1000000 || log.length() > 100000) throw bad("Invalid or oversized worker report");
+        tx.executeWithoutResult(status -> {
+            var rows = db.queryForList("SELECT id,cancel_requested FROM job WHERE id=? AND status='RUNNING' AND lease_token=? AND lease_until>now() FOR UPDATE", id, lease);
+            if (rows.isEmpty()) throw conflict("Execution lease is no longer active");
+            ObjectNode result = report.deepCopy();
+            if (Boolean.TRUE.equals(rows.getFirst().get("cancel_requested")) && result.path("cleanup").path("status").asText().equals("PASSED")) {
+                result.put("testOutcome",outcome).put("status","CANCELLED");
+            }
+            artifact(id, "results.json", "application/json", bytes(result.toPrettyString()));
+            artifact(id, "runner.log", "text/plain", bytes(log));
+            finish(id, result.path("status").asText(), result);
+        });
     }
 
     private UUID newJob(String project, String kind, UUID scenario, String workflow, String target, JsonNode feedback, String status) {
@@ -337,7 +384,7 @@ class JobService {
     }
 
     private Map<String,String> projectFiles(Map<String,Object> scenario, JsonNode feedback) throws Exception {
-        var files = generator.files((JsonNode) scenario.get("body"), feedback);
+        var files = generator.files((JsonNode) scenario.get("body"), feedback, context((JsonNode) scenario.get("body")));
         byte[] context = db.queryForObject("SELECT a.content FROM artifact a JOIN job j ON a.job_id=j.id WHERE j.scenario_id=? AND j.kind='SCENARIO' AND a.name='graph-context.json' ORDER BY j.created_at LIMIT 1", byte[].class, scenario.get("id"));
         if (context == null) throw conflict("Missing graph evidence for this scenario");
         files.put(ProjectGenerator.GRAPH, new String(context, StandardCharsets.UTF_8));

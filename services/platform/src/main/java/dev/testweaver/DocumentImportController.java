@@ -35,6 +35,7 @@ class DocumentImportController {
 
     @PostMapping("/projects/{project}/imports")
     Map<String,Object> create(@PathVariable String project, @RequestBody ImportRequest input) throws Exception { return imports.create(project, input.documents()); }
+    @GetMapping("/projects") List<Map<String,Object>> projects() { return imports.projects(); }
     @GetMapping("/imports") List<Map<String,Object>> list() throws Exception { return imports.list(); }
     @PostMapping("/projects/{project}/snapshots/{snapshot}/retry")
     Map<String,Object> retry(@PathVariable String project, @PathVariable String snapshot) { return imports.retry(project, snapshot); }

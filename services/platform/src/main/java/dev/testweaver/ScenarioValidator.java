@@ -53,6 +53,7 @@ class ScenarioValidator {
     }
     private void bindings(JsonNode node, Set<String> available, Map<String,String> types, Set<String> sources, boolean refs) {
         if (refs) for (JsonNode ref : node) if (!sources.contains(ref.asText())) throw bad("Unknown source reference: "+ref.asText());
+        if (node.has("literal") && node.has("valueType")) return;
         if (node.has("fromVariable") && !available.contains(node.path("fromVariable").asText())) throw bad("Unresolved variable: "+node.path("fromVariable").asText());
         if (node.has("leftVariable") && (!available.contains(node.path("leftVariable").asText()) || !"integer".equals(types.get(node.path("leftVariable").asText())))) throw bad("Arithmetic needs an available integer variable.");
         if (node.isObject()) node.fields().forEachRemaining(entry -> bindings(entry.getValue(),available,types,sources,entry.getKey().equals("sourceRefs")));

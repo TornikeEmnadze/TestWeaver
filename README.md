@@ -2,7 +2,7 @@
 
 TestWeaver is a university capstone investigating whether reviewed business requirements and architecture improve the defect-detection effectiveness of AI-generated backend tests. Neo4j retrieves dependencies and requirements; the platform generates REST Assured Maven projects and executes API and PostgreSQL assertions.
 
-The working prototype covers a **library import, borrow and return workflow**. It accepts supported OpenAPI JSON and Markdown/text, but executable tests still require the maintained library adapters and database mappings. Arbitrary uploaded APIs are not automatically executable. Milestones 0–2 are implemented within this scope; controlled evaluation remains planned.
+TestWeaver can export REST Assured tests for a supported uploaded HTTP API. The operator supplies its test deployment URL, credentials and any named PostgreSQL checks. The built-in worker runs the library demo. An order fulfillment example exercises the independent Maven export on a second domain.
 
 Read the [detailed progress report](SummeryOfProgress.md), [inspectable evidence example](evidence/library-inventory/README.md) and [planned evaluation](evaluation/README.md).
 
@@ -27,7 +27,7 @@ docker compose up --build -d --wait --wait-timeout 300
 npm run worker
 ```
 
-Keep the worker terminal open. It starts a disposable Docker container for each test run. Open [TestWeaver](http://127.0.0.1:5173), choose **Import, borrow and return**, then:
+Keep the worker terminal open. It starts a disposable Docker container for each test run. Open [TestWeaver](http://127.0.0.1:5173), open **Test scenarios**, choose **Import, borrow and return**, then:
 
 1. Prepare the scenario and inspect its steps and source references.
 2. Approve that version.
@@ -37,9 +37,17 @@ Keep the worker terminal open. It starts a disposable Docker container for each 
 
 The **Seeded inventory defect** target deliberately skips the stock decrement. Its run should fail at `borrowed-stock`, with expected `0` and actual `1`. The **Catalog timeout** workflow should pass when the library returns HTTP 504 and no book is saved.
 
-To try document-based planning, upload `fixtures/library-context/openapi.json` and `business-rules.md` under a project such as `library-docs`. Load the library fixture candidates, inspect their evidence, and approve the graph snapshot. Then plan with the fixture provider. Editing a scenario creates a new draft; new source imports invalidate the active context approval. Prior versions and execution reports remain available.
+For the document-first demo, open **Project sources** and select `openapi.json`, `business-rules.md` and `architecture-design.md` from `fixtures/library-context/`. Import them under a project such as `library-docs`. Select a document to inspect its saved text. Load the library fixture candidates, inspect their evidence, and approve the graph snapshot. Then plan with the fixture provider. Editing a scenario creates a new draft; new source imports invalidate the active context approval. Prior versions and execution reports remain available.
 
-For your own supported documents, choose an extraction provider and **Extract candidates** or start a manual graph review. Inspect source lines, rules, dependencies and named DB mappings. Conflicting normalized claims, ambiguous producers, cycles and missing endpoints block graph approval. A failed extraction preserves its original response and, when possible, opens the candidate JSON for correction. General extraction does not make arbitrary APIs executable: Java generation still uses the maintained library adapters and DB mappings.
+For your own supported documents, choose an extraction provider and **Extract candidates** or start a manual graph review. Inspect source lines, rules, dependencies and named DB mappings. Conflicting normalized claims, ambiguous producers, cycles and missing endpoints block graph approval. A failed extraction preserves its original response and, when possible, opens the candidate JSON for correction.
+
+### Try a different API
+
+1. In **Project sources**, import an OpenAPI 3.0/3.1 or Swagger 2.0 contract (JSON or YAML). Include business requirements and architecture as Markdown or plain text. For an example, use the contract, requirements, architecture and optional `checks.db.json` in [the order fixture](fixtures/orders-api/). Its `scenario.json` is an authored regression input and should stay out of the import.
+2. Extract or enter candidate facts, check their sources and approve the graph. Choose **Uploaded API**, enter the test objective, select a configured provider and plan. Optional operation IDs narrow retrieval for large contracts.
+3. Review and approve the draft, generate the Maven project and download `tests.zip`. Extract it, set `TEST_BASE_URL` to your test deployment and run `mvn test` with Java 21. The included README documents authentication and the read-only PostgreSQL connection. Step outcomes are saved in `target/results.json`.
+
+The November 18 order regression passed all seven steps on a reference service. With dispatch persistence disabled, the HTTP step passed and the subsequent PostgreSQL assertion failed. The scenario for this comparison was authored.
 
 ## Architecture and graph retrieval
 
@@ -65,7 +73,7 @@ Platform PostgreSQL stores documents, snapshots, scenarios, approvals, artifacts
 
 ## Feature architecture documents
 
-Upload OpenAPI 3.0/3.1 JSON with business rules and optional Markdown/text architecture notes: up to five files, 1 MB each, 2 MB total. YAML, remote references and PDF/image interpretation are unsupported. Start with the [feature template](fixtures/feature-design-template.md) or [library design](fixtures/library-context/architecture-design.md).
+Upload up to five files, 1 MB each and 2 MB total. Contracts support local references and inline paths. The runtime supports JSON HTTP bodies. Convert PDF or image-based designs to Markdown or plain text and bundle external contract references before import. Start with the [feature template](fixtures/feature-design-template.md) or [library design](fixtures/library-context/architecture-design.md).
 
 Review dependencies, transactions, database effects, retries and failure behavior before approving graph facts. Architecture-derived coverage improvement remains a research question.
 
@@ -100,6 +108,18 @@ On macOS/Linux use `sh ./mvnw -B -ntp verify`. The wrapper supplies Maven 3.9.11
 
 `npm run metrics` reads saved development evidence without model calls. Raw output, corrected drafts and execution outcomes remain separate; missing cost data stays unknown. Reports are local and ignored.
 
+## Execution checks and recovery
+
+With the stack running, use `npm run worker:check` to check the test image, Docker network and service health. The environment remains the maintained library profile: named PostgreSQL mappings, the read-only assertion account and local credential references. This does not configure arbitrary applications.
+
+Stop other workers before `npm run demo`. It starts one worker per run and verifies the reference workflow, inventory defect, timeout, duplicate imports/catalog errors, cleanup and repeated-run isolation. `npm run test:integration` also checks cancellation, interrupted-run recovery, compilation errors and polling through explicitly injected development cases. The integration deadline case deliberately takes three minutes. Neither command calls an AI provider.
+
+Queued executions cancel immediately. Running executions stop after the worker observes the request, then remove their container, work volume and run-scoped data. If a worker dies, restart it: after the five-minute lease expires, cleanup is claimed before another queued test starts. Recovery records TIMED_OUT (or CANCELLED if requested), and rejects the old lease. Cleanup failures remain ERROR and need inspection.
+
+To retry cleanup for one completed execution, run `npm run reset:run -- JOB_UUID`. It refuses active jobs and preserves job artifacts and feedback. Compose startup imports the versioned graph fixtures; no global database wipe is needed for the demo.
+
+Completed executions offer **Download shareable execution summary**. It includes statuses, step/source IDs, timings and input hashes, but omits bodies, assertion values, logs and free-text errors. Original artifacts remain available locally and may contain uploaded data; inspect those before sharing. The worker redacts its configured credentials from uploaded execution reports and logs.
+
 ## Optional live catalog check
 
 Default runs use the local HTTP stub. For one low-volume Open Library check, wait for other jobs to finish, then run:
@@ -110,7 +130,7 @@ node scripts/live-catalog-smoke.mjs
 docker compose --profile live stop demo-library-live
 ```
 
-This uses the same adapter with a different base URL. Public catalog availability is separate from the deterministic demo results. Live access has not been verified in this revision.
+This uses the same adapter with a different base URL. Public catalog availability is separate from the deterministic demo results. A separate live import and cleanup passed on November 14, 2026. Its returned title differed from the fixed stub metadata; live connectivity is not a substitute for deterministic assertion results.
 
 ## Repository
 
@@ -153,4 +173,4 @@ Ports bind to localhost: web 5173, platform 8080, library 8081/8082, stub 8090, 
 
 Stop the worker with Ctrl+C, then use `docker compose down`. Volumes retain saved data; adding `-v` deletes it.
 
-The worker is a trusted local process with Docker access. Cancellation, automatic cleanup after a worker crash and arbitrary environments remain unfinished. This is a local university prototype, not a shared deployment.
+The worker is a trusted local process with Docker access. Recovery requires a running worker and reachable Docker/library services. Artifact retention and arbitrary environments remain unfinished. This is a local university prototype, not a shared deployment.

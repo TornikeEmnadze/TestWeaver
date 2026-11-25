@@ -15,10 +15,11 @@ class JobController {
     record Prepare(String workflow) {}
     record Approve(String contentHash) {}
     record Edit(String contentHash, JsonNode body) {}
-    record Plan(String snapshotId, String workflow, String provider, String model) {}
+    record Plan(String snapshotId, String workflow, String provider, String model, String objective, List<String> operations) {}
     record ReviewOutput(JsonNode body, String reviewer, String notes) {}
     record Run(String target) {}
     record Completion(UUID leaseToken, JsonNode report, String log) {}
+    record Control(UUID leaseToken) {}
     private final JobService jobs;
     private final ScenarioPlanningService planning;
     private final byte[] workerToken;
@@ -37,7 +38,7 @@ class JobController {
     }
     @PostMapping("/projects/{project}/plans") Map<String,Object> plan(@PathVariable String project, @RequestBody Plan input) throws Exception {
         if (input.snapshotId()==null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Reviewed snapshot ID is required");
-        return planning.plan(project,input.snapshotId(),input.workflow(),input.provider(),input.model());
+        return planning.plan(project,input.snapshotId(),input.workflow(),input.provider(),input.model(),input.objective()==null?input.workflow():input.objective(),input.operations());
     }
     @GetMapping("/scenarios/{id}") Map<String,Object> scenario(@PathVariable UUID id) throws Exception { return jobs.scenario(id); }
     @PostMapping("/scenarios/{id}/approve") void approve(@PathVariable UUID id, @RequestBody Approve input) throws Exception { jobs.approve(id, input.contentHash()); }
@@ -54,6 +55,18 @@ class JobController {
     @GetMapping("/jobs/{id}") Map<String,Object> job(@PathVariable UUID id) throws Exception { return jobs.job(id); }
     @PostMapping("/jobs/{id}/review-output") Map<String,Object> reviewOutput(@PathVariable UUID id, @RequestBody ReviewOutput input) throws Exception {
         return planning.reviewFailed(id, input.body(), input.reviewer(), input.notes());
+    }
+    @PostMapping("/jobs/{id}/cancel") void cancel(@PathVariable UUID id) { jobs.cancel(id); }
+    @GetMapping("/jobs/{id}/report") ResponseEntity<byte[]> report(@PathVariable UUID id) throws Exception {
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON)
+                .header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=execution-summary.json")
+                .body(jobs.publicReport(id).toPrettyString().getBytes(StandardCharsets.UTF_8));
+    }
+    @PostMapping("/worker/jobs/{id}/control") Map<String,Object> control(@RequestHeader("X-Worker-Token") String token,
+            @PathVariable UUID id, @RequestBody Control input) {
+        authorize(token);
+        if (input.leaseToken()==null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Lease token is required");
+        return jobs.control(id,input.leaseToken());
     }
     @PostMapping("/jobs/{id}/feedback") void feedback(@PathVariable UUID id, @RequestBody JsonNode body) throws Exception { jobs.feedback(id, body); }
     @GetMapping("/artifacts/{id}") ResponseEntity<byte[]> artifact(@PathVariable UUID id) {

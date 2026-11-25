@@ -1,0 +1,3 @@
+ALTER TABLE job ADD COLUMN cancel_requested boolean NOT NULL DEFAULT false;
+ALTER TABLE job DROP CONSTRAINT job_status_check;
+ALTER TABLE job ADD CONSTRAINT job_status_check CHECK (status IN ('QUEUED','RUNNING','PASSED','FAILED','ERROR','CANCELLED','TIMED_OUT'));

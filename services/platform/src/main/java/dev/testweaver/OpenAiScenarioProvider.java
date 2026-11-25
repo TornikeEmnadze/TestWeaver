@@ -35,7 +35,7 @@ class OpenAiScenarioProvider implements ScenarioProvider {
     }
     public Result generate(Request input) throws Exception {
         if (!available()) throw new IllegalArgumentException("Configure AI_OPENAI_API_KEY and AI_OPENAI_MODEL to use OpenAI. No fixture fallback is automatic.");
-        String instructions=ScenarioPrompt.instructions();
+        String instructions=ScenarioPrompt.instructions(input);
         ObjectNode data=ScenarioPrompt.input(json,input);
         String prompt=data.toString();
         if (prompt.length()>230000) throw new IllegalArgumentException("Planning prompt exceeds 230 KB.");

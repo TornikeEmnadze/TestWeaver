@@ -36,8 +36,13 @@ class ProjectGenerator {
     ProjectGenerator(ObjectMapper mapper) { this.mapper = mapper; }
 
     Map<String,String> files(JsonNode scenario, JsonNode feedback) throws Exception {
+        return files(scenario, feedback, mapper.createArrayNode());
+    }
+
+    Map<String,String> files(JsonNode scenario, JsonNode feedback, JsonNode context) throws Exception {
         if (!scenario.path("approval").path("status").asText().equals("APPROVED"))
             throw bad("Scenario requires approval");
+        if (ApiContract.uploaded(scenario)) return new ApiProjectGenerator(mapper).files(scenario, feedback, context);
         Map<String,String> files = new LinkedHashMap<>();
         Set<String> dynamic = Set.of(TEST, STEPS, CONSTANTS, SCENARIO, FEEDBACK, GRAPH, MAPPINGS);
         for (JsonNode path : mapper.readTree(SeedSnapshot.resource("templates/project-files.json"))) {

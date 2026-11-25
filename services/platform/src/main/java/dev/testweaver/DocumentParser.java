@@ -1,6 +1,5 @@
 package dev.testweaver;
 
-import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -31,8 +30,8 @@ class DocumentParser {
         for (Document document : input) {
             if (document == null || document.name() == null || !document.name().matches("[A-Za-z0-9][A-Za-z0-9._ -]{0,99}")
                     || !names.add(document.name().toLowerCase(Locale.ROOT))) throw new IllegalArgumentException("Document names must be unique simple filenames, up to 100 characters.");
-            if (!Set.of("OPENAPI", "MARKDOWN", "TEXT").contains(Objects.requireNonNullElse(document.kind(), "")))
-                throw new IllegalArgumentException("Supported kinds: OPENAPI (JSON), MARKDOWN and TEXT.");
+            if (!Set.of("OPENAPI", "MARKDOWN", "TEXT", "DB_MAPPINGS").contains(Objects.requireNonNullElse(document.kind(), "")))
+                throw new IllegalArgumentException("Supported document kinds are OPENAPI, MARKDOWN, TEXT and DB_MAPPINGS.");
             if (document.body() == null || document.body().isBlank() || document.body().indexOf('\0') >= 0)
                 throw new IllegalArgumentException("Documents must contain nonempty text without null characters.");
             String body = document.body().replace("\r\n", "\n").replace('\r', '\n');
@@ -49,14 +48,9 @@ class DocumentParser {
             sourceNode.put("documentKind", document.kind());
             nodes.add(sourceNode);
             if (document.kind().equals("OPENAPI")) {
-                JsonNode root;
-                try (var parser = json.getFactory().createParser(body)) {
-                    parser.enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
-                    root = json.readTree(parser);
-                    if (parser.nextToken() != null) throw new IllegalArgumentException("OpenAPI must contain one JSON object.");
-                }
-                if (!root.isObject() || !root.path("openapi").asText().matches("3\\.[01]\\.\\d+"))
-                    throw new IllegalArgumentException("OpenAPI imports currently support JSON documents with openapi 3.0.x or 3.1.x.");
+                JsonNode root = ApiContract.read(body);
+                if (root == null || !root.isObject() || (!root.path("openapi").asText().matches("3\\.[01]\\.\\d+") && !root.path("swagger").asText().equals("2.0")))
+                    throw new IllegalArgumentException("Use OpenAPI 3.0/3.1 or Swagger 2.0 in JSON or YAML.");
                 if (!root.path("info").path("title").isTextual() || !root.path("info").path("version").isTextual() || !root.path("paths").isObject())
                     throw new IllegalArgumentException("OpenAPI requires info.title, info.version and a paths object.");
                 validateReferences(root, root, 0);
@@ -71,6 +65,7 @@ class DocumentParser {
                         if (!METHODS.contains(method.getKey())) continue;
                         JsonNode operation = method.getValue();
                         String op = operation.path("operationId").asText();
+                        if (op.isBlank()) op = method.getKey() + "-" + SeedSnapshot.sha256(path.getKey()).substring(0, 16);
                         if (!operation.isObject() || !op.matches("[A-Za-z][A-Za-z0-9_.-]{0,99}") || !operationIds.add(op))
                             throw new IllegalArgumentException("Each operation needs a unique operationId (1–100 letters, numbers, dots, underscores or hyphens).");
                         if (!operation.path("responses").isObject() || operation.path("responses").isEmpty())
@@ -78,20 +73,37 @@ class DocumentParser {
                         if (operationIds.size() > 200) throw new IllegalArgumentException("Limit each snapshot to 200 operations.");
                         var node = fact(project, snapshot, op, source, "#/paths/" + pointer(path.getKey()) + "/" + method.getKey());
                         node.put("kind", "Operation"); node.put("method", method.getKey().toUpperCase(Locale.ROOT));
-                        node.put("path", path.getKey());
+                        node.put("path", root.path("basePath").asText("") + path.getKey());
+                        node.put("contractJson", json.writeValueAsString(ApiContract.operation(json, root, path.getValue(), operation)));
                         node.put("statement", method.getKey().toUpperCase(Locale.ROOT) + " " + path.getKey());
                         nodes.add(node);
                         var edge = new LinkedHashMap<>(node);
-                        edge.remove("kind"); edge.remove("method"); edge.remove("path");
+                        edge.remove("kind"); edge.remove("method"); edge.remove("path"); edge.remove("contractJson");
                         edge.put("id", "source-" + op); edge.put("from", op); edge.put("to", id); edge.put("type", "DERIVED_FROM");
                         edges.add(edge);
                     }
                 }
-                warnings.add(document.name() + ": endpoint facts parsed; full OpenAPI schema validation and request/response mapping are not implemented yet.");
+                warnings.add(document.name() + ": endpoint contracts parsed; review source requirements and dependencies before planning.");
+            } else if (document.kind().equals("DB_MAPPINGS")) {
+                JsonNode queries = json.readTree(body).path("queries");
+                if (!queries.isObject() || queries.isEmpty() || queries.size() > 50) throw new IllegalArgumentException("DB mappings require a queries object with 1–50 named queries.");
+                var entries = queries.fields();
+                while (entries.hasNext()) {
+                    var entry = entries.next();
+                    if (!entry.getKey().matches("[A-Za-z][A-Za-z0-9_.-]{0,99}")) throw new IllegalArgumentException("Invalid DB check ID.");
+                    ApiContract.mapping(entry.getValue());
+                    var node = fact(project, snapshot, entry.getKey(), source, "#/queries/" + pointer(entry.getKey()));
+                    node.put("kind", "DbCheck");
+                    node.put("mappingJson", json.writeValueAsString(entry.getValue()));
+                    node.put("statement", entry.getValue().path("description").asText(entry.getKey()));
+                    nodes.add(node);
+                }
             } else {
                 warnings.add(document.name() + ": source text saved; add or load candidate business rules and dependencies, then review their evidence before approving context.");
             }
         }
+        Set<String> factIds = new HashSet<>();
+        for (var node : nodes) if (!factIds.add((String)node.get("id"))) throw new IllegalArgumentException("Operation, document and DB check IDs must be unique within an import.");
         warnings.add("Imported facts are UNREVIEWED. They are excluded from approved dependency and requirement retrieval. No AI provider was called.");
         String canonical = json.writeValueAsString(Map.of("projectId", project, "snapshotId", snapshot, "mode", "DOCUMENT_IMPORT",
                 "nodes", nodes, "edges", edges, "warnings", warnings));

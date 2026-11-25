@@ -20,5 +20,9 @@ class ContextGroundingTest {
         assertDoesNotThrow(()->ContextGrounding.validate(scenario,context));
         check.put("queryId","loan-by-id");
         assertThrows(IllegalArgumentException.class,()->ContextGrounding.validate(scenario,context));
+        check.put("queryId","book-by-id");
+        steps.addObject().put("operationId","deleteBook");
+        assertTrue(assertThrows(IllegalArgumentException.class,()->ContextGrounding.validate(scenario,context))
+                .getMessage().contains("Operation is outside retrieved Neo4j context"));
     }
 }

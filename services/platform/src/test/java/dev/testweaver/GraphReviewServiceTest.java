@@ -37,6 +37,40 @@ class GraphReviewServiceTest {
           "edges":[],"conflicts":[]}
           """);
     }
+    @Test void flagsMissingReadRulesValueHandoffsAndPersistedEnumValues() throws Exception {
+        ObjectNode graph=json.createObjectNode();
+        ArrayNode nodes=graph.putArray("nodes"), edges=graph.putArray("edges");
+        String contract="""
+            {"parameters":[{"in":"path","name":"itemId"}],"responses":{"200":{"schema":{"properties":{"status":{"enum":["CLOSED"]}}}}}}
+            """;
+        for (String id : List.of("readItem","closeItem"))
+            nodes.addObject().put("id",id).put("kind","Operation").put("contractJson",contract);
+        var rule=nodes.addObject().put("id","repeat").put("kind","BusinessRule")
+                .put("statement","409 ALREADY_CLOSED").put("evidence","409 ALREADY_CLOSED. Stored status stays CLOSED.");
+        edges.addObject().put("type","APPLIES_TO").put("from","repeat").put("to","closeItem");
+        var notes=ExtractionCoverage.notes(graph,json);
+        assertEquals(4,notes.size());
+        assertTrue(notes.stream().anyMatch(n -> n.startsWith("readItem has no linked business rule")));
+        assertTrue(notes.stream().anyMatch(n -> n.contains("source mentions CLOSED")));
+        edges.addObject().put("type","PRODUCES").put("from","createItem").put("to","itemId");
+        for (String id : List.of("readItem","closeItem")) {
+            edges.addObject().put("type","CONSUMES").put("from",id).put("to","itemId");
+            edges.addObject().put("type","REQUIRES").put("from",id).put("to","createItem");
+        }
+        var readRule=nodes.addObject().put("id","still-readable").put("kind","BusinessRule").put("statement","Read returns 200.")
+                .put("evidence","Read returns 200. Closed items remain readable.");
+        edges.addObject().put("type","APPLIES_TO").put("from","still-readable").put("to","readItem");
+        nodes.addObject().put("id","stored-state").put("kind","BusinessRule").put("statement","Stored status stays CLOSED.")
+                .put("documentId","rules").put("sourceLocation","L5-L5");
+        rule.put("documentId","rules").put("sourceLocation","L5-L5");
+        edges.addObject().put("type","APPLIES_TO").put("from","stored-state").put("to","closeItem");
+        edges.addObject().put("type","VERIFIED_BY").put("from","stored-state").put("to","state");
+        var remaining=ExtractionCoverage.notes(graph,json);
+        assertEquals(1,remaining.size());
+        assertTrue(remaining.getFirst().contains("Closed items remain readable."));
+        readRule.put("statement",readRule.path("evidence").asText());
+        assertTrue(ExtractionCoverage.notes(graph,json).isEmpty());
+    }
     @Test void keepsInvalidCandidateEditableWithoutApprovingOrProjectingIt() throws Exception {
         var service=service(); var output=output();
         output.withArray("edges").addObject().put("id","bad").put("type","VERIFIED_BY").put("from","stock").put("to","missing")

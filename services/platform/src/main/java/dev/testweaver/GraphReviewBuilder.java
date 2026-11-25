@@ -36,7 +36,8 @@ class GraphReviewBuilder {
             ObjectNode edge = original.deepCopy(); approve(edge, snapshot); edges.add(edge); edgeIds.add(edge.path("id").asText());
         }
         Set<String> mappings = new HashSet<>();
-        json.readTree(SeedSnapshot.resource("library/db-checks.json")).path("queries").fieldNames().forEachRemaining(mappings::add);
+        if (sources.values().stream().anyMatch(source -> source.body().equals(libraryRules())))
+            json.readTree(SeedSnapshot.resource("library/db-checks.json")).path("queries").fieldNames().forEachRemaining(mappings::add);
         for (JsonNode candidate : input.path("nodes")) {
             fields(candidate, Set.of("id","kind","statement","documentId","lineStart","lineEnd","claim"));
             String id = id(candidate, "id"), kind = candidate.path("kind").asText();
@@ -61,6 +62,11 @@ class GraphReviewBuilder {
         }
         for (String operation : dependencies.keySet()) visit(operation, dependencies, new HashSet<>(), 0);
         return result;
+    }
+
+    private static String libraryRules() {
+        try { return SeedSnapshot.resource("library/business-rules.md"); }
+        catch (Exception e) { throw new IllegalStateException(e); }
     }
 
     private static void visit(String node, Map<String,List<String>> graph, Set<String> path, int depth) {

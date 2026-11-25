@@ -1,0 +1,289 @@
+{
+  "schemaVersion": "1.0",
+  "id": "orders-demo",
+  "version": 1,
+  "name": "Submit, dispatch and delete an order",
+  "objective": "Verify order persistence and dispatch before deleting it",
+  "projectId": "orders",
+  "contextSnapshotId": "orders-context",
+  "graphSnapshotId": "orders-context",
+  "retrievedContextRef": "pending",
+  "generationMode": "CONTEXT_ENRICHED",
+  "environmentRef": "uploaded-api",
+  "credentialRefs": [],
+  "sourceRefs": [
+    {
+      "id": "source-1",
+      "documentVersionId": "rules",
+      "contentSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "locator": {
+        "lineStart": 1,
+        "lineEnd": 5
+      }
+    }
+  ],
+  "preconditions": [],
+  "fixtures": [],
+  "variables": [
+    {
+      "name": "orderId",
+      "valueType": "integer"
+    }
+  ],
+  "assumptions": [],
+  "unresolvedQuestions": [],
+  "steps": [
+    {
+      "id": "submit",
+      "type": "http",
+      "operationId": "submitOrder",
+      "parameters": {
+        "header.X-Request-ID": {
+          "valueType": "string",
+          "literal": "contract-test"
+        }
+      },
+      "body": {
+        "customer": {
+          "email": {
+            "valueType": "string",
+            "literal": "reader@example.test"
+          }
+        },
+        "items": [
+          {
+            "sku": {
+              "valueType": "string",
+              "literal": "PEN"
+            },
+            "quantity": {
+              "valueType": "integer",
+              "literal": 2
+            }
+          }
+        ]
+      },
+      "expectedStatus": 201,
+      "extract": [
+        {
+          "variable": "orderId",
+          "path": "$.id",
+          "valueType": "integer"
+        }
+      ],
+      "assertions": [
+        {
+          "path": "$.status",
+          "operator": "equals",
+          "expected": {
+            "valueType": "string",
+            "literal": "PENDING"
+          },
+          "sourceRefs": [
+            "source-1"
+          ]
+        }
+      ],
+      "dependsOn": [],
+      "sourceRefs": [
+        "source-1"
+      ]
+    },
+    {
+      "id": "inspect",
+      "type": "http",
+      "operationId": "inspectOrder",
+      "parameters": {
+        "path.orderId": {
+          "fromVariable": "orderId"
+        },
+        "query.expand": {
+          "valueType": "array",
+          "literal": [
+            "items",
+            "customer"
+          ]
+        },
+        "cookie.session": {
+          "valueType": "string",
+          "literal": "demo"
+        }
+      },
+      "body": {},
+      "expectedStatus": 200,
+      "extract": [],
+      "assertions": [
+        {
+          "path": "$.items[0].quantity",
+          "operator": "equals",
+          "expected": {
+            "valueType": "integer",
+            "literal": 2
+          },
+          "sourceRefs": [
+            "source-1"
+          ]
+        },
+        {
+          "path": "$.customer.email",
+          "operator": "exists",
+          "sourceRefs": [
+            "source-1"
+          ]
+        },
+        {
+          "path": "$.error",
+          "operator": "absent",
+          "sourceRefs": [
+            "source-1"
+          ]
+        }
+      ],
+      "dependsOn": [
+        "submit"
+      ],
+      "sourceRefs": [
+        "source-1"
+      ]
+    },
+    {
+      "id": "pending",
+      "type": "db-check",
+      "check": {
+        "queryId": "order-state",
+        "parameters": {
+          "orderId": {
+            "fromVariable": "orderId"
+          }
+        },
+        "assertion": {
+          "path": "$.status",
+          "operator": "equals",
+          "expected": {
+            "valueType": "string",
+            "literal": "PENDING"
+          },
+          "sourceRefs": [
+            "source-1"
+          ]
+        }
+      },
+      "dependsOn": [
+        "inspect"
+      ],
+      "sourceRefs": [
+        "source-1"
+      ]
+    },
+    {
+      "id": "dispatch",
+      "type": "http",
+      "operationId": "dispatchOrder",
+      "parameters": {
+        "path.orderId": {
+          "fromVariable": "orderId"
+        }
+      },
+      "body": {
+        "status": {
+          "valueType": "string",
+          "literal": "DISPATCHED"
+        }
+      },
+      "expectedStatus": 200,
+      "extract": [],
+      "assertions": [],
+      "dependsOn": [
+        "pending"
+      ],
+      "sourceRefs": [
+        "source-1"
+      ]
+    },
+    {
+      "id": "stored-dispatch",
+      "type": "poll",
+      "check": {
+        "queryId": "order-state",
+        "parameters": {
+          "orderId": {
+            "fromVariable": "orderId"
+          }
+        },
+        "assertion": {
+          "path": "$.status",
+          "operator": "equals",
+          "expected": {
+            "valueType": "string",
+            "literal": "DISPATCHED"
+          },
+          "sourceRefs": [
+            "source-1"
+          ]
+        }
+      },
+      "intervalMs": 100,
+      "timeoutMs": 500,
+      "maxAttempts": 3,
+      "dependsOn": [
+        "dispatch"
+      ],
+      "sourceRefs": [
+        "source-1"
+      ]
+    },
+    {
+      "id": "delete",
+      "type": "http",
+      "operationId": "deleteOrder",
+      "parameters": {
+        "path.orderId": {
+          "fromVariable": "orderId"
+        }
+      },
+      "body": {},
+      "expectedStatus": 204,
+      "extract": [],
+      "assertions": [],
+      "dependsOn": [
+        "stored-dispatch"
+      ],
+      "sourceRefs": [
+        "source-1"
+      ]
+    },
+    {
+      "id": "deleted",
+      "type": "db-check",
+      "check": {
+        "queryId": "order-count",
+        "parameters": {
+          "orderId": {
+            "fromVariable": "orderId"
+          }
+        },
+        "assertion": {
+          "path": "$.count",
+          "operator": "equals",
+          "expected": {
+            "valueType": "integer",
+            "literal": 0
+          },
+          "sourceRefs": [
+            "source-1"
+          ]
+        }
+      },
+      "dependsOn": [
+        "delete"
+      ],
+      "sourceRefs": [
+        "source-1"
+      ]
+    }
+  ],
+  "cleanupRefs": [],
+  "approval": {
+    "status": "DRAFT"
+  }
+}

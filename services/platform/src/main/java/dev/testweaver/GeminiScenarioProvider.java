@@ -33,10 +33,7 @@ class GeminiScenarioProvider implements ScenarioProvider {
                 "timeoutMs", timeout.toMillis(), "maxOutputTokens", 6000, "retryCount", 0, "fallbackTriggered", false);
     }
     public Result generate(Request input) throws Exception {
-        return generateJson(ScenarioPrompt.input(json,input), ScenarioPrompt.instructions(), ScenarioPrompt.VERSION);
-    }
-    Result generateJson(ObjectNode data, String instructions, String promptVersion) throws Exception {
-        return generateJson(data,instructions,promptVersion,6000);
+        return generateJson(ScenarioPrompt.input(json,input), ScenarioPrompt.instructions(input), ScenarioPrompt.VERSION, 6000);
     }
     public Result generateJson(ObjectNode data, String instructions, String promptVersion, int maxOutputTokens) throws Exception {
         if (!available()) throw new IllegalArgumentException("Configure AI_GEMINI_API_KEY from a free-tier Google AI Studio project. No provider fallback is automatic.");

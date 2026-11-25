@@ -7,6 +7,7 @@ COPY graph graph
 COPY contracts contracts
 COPY fixtures/demo-context fixtures/demo-context
 COPY fixtures/library-context fixtures/library-context
+COPY fixtures/orders-api fixtures/orders-api
 COPY runner/templates runner/templates
 RUN --mount=type=cache,target=/root/.m2 mvn -B -ntp -pl services/platform -am package
 

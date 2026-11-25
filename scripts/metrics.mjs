@@ -1,4 +1,4 @@
-const terminal = new Set(["PASSED", "FAILED", "ERROR", "TIMED_OUT"]);
+const terminal = new Set(["PASSED", "FAILED", "ERROR", "CANCELLED", "TIMED_OUT"]);
 const number = value => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
 const firstNumber = (...values) => values.map(number).find(value => value !== null) ?? null;
 

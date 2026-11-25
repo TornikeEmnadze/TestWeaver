@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { api } from "./api";
+import { ContextPlanner } from "./ContextPlanner";
 import { DocumentImports } from "./DocumentImports";
 import { ScenarioEditor } from "./ScenarioEditor";
 import { FailedPlanEditor } from "./FailedPlanEditor";
@@ -18,6 +19,7 @@ type Step = {
 };
 type Scenario = {
   id: string;
+  project_id: string;
   content_sha256: string;
   approved_at: string | null;
   superseded_by: string | null;
@@ -66,15 +68,32 @@ type Snapshot = {
   edge_count: number;
 };
 const complete = (status: string) =>
-  ["PASSED", "FAILED", "ERROR", "TIMED_OUT"].includes(status);
+  ["PASSED", "FAILED", "ERROR", "CANCELLED", "TIMED_OUT"].includes(status);
 const errorText = (error: unknown) =>
   error instanceof Error ? error.message : "Request failed";
 
+const pages = {
+  sources: "Project sources",
+  scenarios: "Test scenarios",
+  history: "Job history",
+} as const;
+type Page = keyof typeof pages;
+const navIcons: Record<Page, string> = {
+  sources: "M3 7h6l2 2h10v10H3z M4 7V5h6l2 2h7",
+  scenarios: "M4 4h5v5H4z M15 15h5v5h-5z M6.5 10v7.5H14",
+  history: "M3 10a9 9 0 1 1 2 8 M3 5v5h5 M12 7v5l3 2",
+};
+
 function App() {
+  const [page, setPage] = useState<Page>("sources");
+  const [projects, setProjects] = useState<{project_id: string; active_snapshot_id: string | null}[]>([]);
+  const [selectedProject, setSelectedProject] = useState("");
+  const project = selectedProject || projects[0]?.project_id || "library";
+  const importedProject = projects.find(row => row.project_id === project);
   const [workflow, setWorkflow] = useState("library-cycle");
   const [target, setTarget] = useState("reference");
   const [scenario, setScenario] = useState<Scenario | null>(null);
-  const [jobs, setJobs] = useState<Job[]>([]);
+  const [jobs, setJobs] = useState<Job[] | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [snapshots, setSnapshots] = useState<Snapshot[]>([]);
   const [error, setError] = useState("");
@@ -82,19 +101,24 @@ function App() {
   const [busy, setBusy] = useState(false);
 
   const refresh = async () => {
-    const [list, context] = await Promise.all([
+    const [list, context, imported] = await Promise.all([
       api<Job[]>("/jobs"),
       api<{ snapshots: Snapshot[] }>("/foundation"),
+      api<typeof projects>("/projects"),
     ]);
+    setProjects(imported);
     setJobs(list);
     setSnapshots(context.snapshots);
   };
   const selectJob = async (id: string) => {
     const job = await api<Detail>(`/jobs/${id}`);
     setDetail(job);
-    if (job.scenario_id)
-      setScenario(await api<Scenario>(`/scenarios/${job.scenario_id}`));
-    else setScenario(null);
+    if (job.scenario_id) {
+      const draft = await api<Scenario>(`/scenarios/${job.scenario_id}`);
+      setSelectedProject(draft.project_id);
+      setScenario(draft);
+    } else setScenario(null);
+    return job;
   };
   const action = async (work: () => Promise<void>) => {
     setBusy(true);
@@ -113,7 +137,7 @@ function App() {
   useEffect(() => {
     void refresh().catch((error) => setError(errorText(error)));
   }, []);
-  const hasActive = jobs.some((job) => !complete(job.status));
+  const hasActive = jobs?.some((job) => !complete(job.status));
   useEffect(() => {
     if (!hasActive) return;
     const timer = setInterval(() => {
@@ -132,7 +156,6 @@ function App() {
         "/library/scenarios",
         { workflow },
       );
-      setScenario(await api<Scenario>(`/scenarios/${result.scenarioId}`));
       await selectJob(result.jobId);
     });
   const approve = () =>
@@ -152,18 +175,25 @@ function App() {
         run ? { target } : {},
       );
       await selectJob(result.jobId);
+      setPage("history");
     });
 
   return (
-    <main>
-      <header>
-        <span className="eyebrow">TESTWEAVER</span>
-        <h1>Library test workspace</h1>
-        <p>
-          Review a scenario, generate Java tests, and inspect the API and
-          database results.
-        </p>
-      </header>
+    <>
+      <a className="skip" href="#workspace">Skip to workspace</a>
+      <aside className="rail">
+        <div className="brand"><span aria-hidden="true" className="weave" />TestWeaver</div>
+        <nav aria-label="Workspace" className="navigation">
+          {(Object.keys(pages) as Page[]).map(key => <button key={key}
+            aria-current={page === key ? "page" : undefined} onClick={() => setPage(key)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={navIcons[key]} /></svg>
+            {pages[key]}
+          </button>)}
+        </nav>
+      </aside>
+      <main id="workspace" tabIndex={-1}>
+        <div className="workspace-name">Test workspace <span aria-hidden="true">/</span> {pages[page]}</div>
+        <h1>{pages[page]}</h1>
       {error && (
         <div role="alert" className="error">
           {error}
@@ -174,16 +204,24 @@ function App() {
           {notice}
         </p>
       )}
-      <DocumentImports onJob={async id => { await selectJob(id); await refresh(); }} />
+      <div hidden={page !== "sources"}>
+        <DocumentImports onSelectProject={setSelectedProject} onJob={async (id, openHistory) => {
+          const job = await selectJob(id);
+          if (openHistory) setPage("history");
+          else if (job.kind === "SCENARIO") setPage(job.scenario_id ? "scenarios" : "history");
+          await refresh();
+        }} />
+      </div>
+      <div hidden={page !== "scenarios"}>
       <section>
-        <div className="section-head">
-          <h2>Start a job</h2>
-          <span className="tag">Manual scenarios</span>
-        </div>
-        <p>
-          Scenarios use the library requirements retrieved from Neo4j. Automated
-          runs use the local catalog stub.
-        </p>
+        <h2>Prepare a scenario</h2>
+        <label>Project
+          <select value={project} disabled={busy} onChange={e => setSelectedProject(e.target.value)}>
+            <option value="library">Built-in library demo</option>
+            {projects.map(row => <option key={row.project_id} value={row.project_id}>{row.project_id}</option>)}
+          </select>
+        </label>
+        {project === "library" ? <>
         <div className="controls">
           <label>
             Workflow
@@ -193,6 +231,7 @@ function App() {
             >
               <option value="library-cycle">Import, borrow and return</option>
               <option value="vendor-timeout">Catalog timeout</option>
+              <option value="catalog-errors">Duplicate imports and catalog errors</option>
             </select>
           </label>
           <button disabled={busy} onClick={prepare}>
@@ -209,8 +248,16 @@ function App() {
             </p>
           ))}
         </details>
+        </> : importedProject?.active_snapshot_id ? (
+          <ContextPlanner key={project + importedProject.active_snapshot_id} project={project}
+            revision={importedProject.active_snapshot_id} uploadedOnly onJob={async id => {
+              const job = await selectJob(id);
+              setPage(job.scenario_id ? "scenarios" : "history");
+              await refresh();
+            }} />
+        ) : <p>Approve this project’s graph in <button className="link-button" onClick={() => setPage("sources")}>Project sources</button> to start planning.</p>}
       </section>
-      {scenario && (
+      {scenario && scenario.project_id === project && (
         <section>
           <div className="section-head">
             <h2>{scenario.body.name}</h2>
@@ -262,6 +309,7 @@ function App() {
             >
               Generate Maven project
             </button>
+            {scenario.body.environmentRef === "uploaded-api" ? <p className="hint">Download the Maven project and set TEST_BASE_URL for your test deployment. Run it locally with mvn test. Database steps also need your PostgreSQL connection settings.</p> : <>
             <label>
               Test target
               <select
@@ -280,64 +328,14 @@ function App() {
             >
               Run tests
             </button>
+            </>}
           </div>
         </section>
       )}
-      <section>
-        <div className="section-head">
-          <h2>Job history</h2>
-          <button
-            className="secondary"
-            disabled={busy}
-            onClick={() => action(refresh)}
-          >
-            Refresh
-          </button>
-        </div>
-        {jobs.length === 0 ? (
-          <p>No jobs yet. Prepare a scenario to get started.</p>
-        ) : (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Job</th>
-                  <th>Workflow</th>
-                  <th>Outcome</th>
-                  <th>Rating</th>
-                </tr>
-              </thead>
-              <tbody>
-                {jobs.map((job) => (
-                  <tr
-                    key={job.id}
-                    className={detail?.id === job.id ? "selected" : ""}
-                  >
-                    <td>
-                      <button
-                        className="link-button"
-                        onClick={() => action(() => selectJob(job.id))}
-                      >
-                        {job.kind.toLowerCase()} · {job.id.slice(0, 8)}
-                      </button>
-                      <small>{new Date(job.created_at).toLocaleString()}</small>
-                    </td>
-                    <td>{job.workflow}</td>
-                    <td>
-                      <span className={`badge ${job.status.toLowerCase()}`}>
-                        {job.status}
-                      </span>
-                    </td>
-                    <td>{job.rating ? `${job.rating}/5` : "Unrated"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+      </div>
+      <div hidden={page !== "history"}>
       {detail && (
-        <section>
+        <section id="job-detail" tabIndex={-1} aria-label="Selected job">
           <div className="section-head">
             <h2>Job details</h2>
             <span className={`badge ${detail.status.toLowerCase()}`}>
@@ -345,6 +343,14 @@ function App() {
             </span>
           </div>
           <p className="mono">{detail.id}</p>
+          {scenario && <button className="secondary" onClick={() => { setSelectedProject(scenario.project_id); setPage("scenarios"); }}>Open scenario</button>}
+          {detail.kind === "EXECUTION" && (!complete(detail.status) ?
+            <button disabled={busy} onClick={() => action(async () => {
+              await api(`/jobs/${detail.id}/cancel`, {});
+              await selectJob(detail.id);
+              setNotice("Cancellation requested. Running jobs finish after worker cleanup.");
+            })}>Cancel execution</button> :
+            <a href={`/api/jobs/${detail.id}/report`}>Download shareable execution summary</a>)}
           {!complete(detail.status) && (
             <p role="status">
               {detail.status === "QUEUED"
@@ -355,7 +361,7 @@ function App() {
           {detail.result.message && <p>{detail.result.message}</p>}
           {detail.kind === "SCENARIO" && detail.status === "ERROR" && detail.artifacts.some(artifact => artifact.name === "provider-output.json") &&
             <FailedPlanEditor key={detail.id} jobId={detail.id} artifactId={detail.artifacts.find(artifact => artifact.name === "provider-output.json")!.id}
-              onJob={async id => { await selectJob(id); await refresh(); }} />}
+              onJob={async id => { await selectJob(id); setPage("scenarios"); await refresh(); }} />}
           {detail.result.steps && (
             <div className="table-wrap">
               <table>
@@ -371,7 +377,7 @@ function App() {
                   {detail.result.steps.map((step) => (
                     <tr key={step.id}>
                       <td>{step.id}</td>
-                      <td>{step.status}</td>
+                      <td><span className={`badge ${step.status?.toLowerCase()}`}>{step.status}</span></td>
                       <td>
                         {step.durationMs === undefined
                           ? "—"
@@ -430,10 +436,65 @@ function App() {
           )}
         </section>
       )}
-      <footer>
-        Local development · Provider mode is recorded with each planning job
-      </footer>
-    </main>
+      <section>
+        <div className="section-head">
+          <h2>Recorded jobs</h2>
+          <button
+            className="secondary"
+            disabled={busy}
+            onClick={() => action(refresh)}
+          >
+            Refresh
+          </button>
+        </div>
+        {jobs === null ? <p>{error ? "Job history is unavailable." : "Loading jobs…"}</p> : jobs.length === 0 ? (
+          <p>No jobs yet. Prepare a scenario to get started.</p>
+        ) : (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Job</th>
+                  <th>Workflow</th>
+                  <th>Outcome</th>
+                  <th>Rating</th>
+                </tr>
+              </thead>
+              <tbody>
+                {jobs.map((job) => (
+                  <tr
+                    key={job.id}
+                    className={detail?.id === job.id ? "selected" : ""}
+                  >
+                    <td>
+                      <button
+                        className="link-button"
+                        onClick={() => action(async () => {
+                          await selectJob(job.id);
+                          requestAnimationFrame(() => document.getElementById("job-detail")?.focus());
+                        })}
+                      >
+                        {job.kind.toLowerCase()} · {job.id.slice(0, 8)}
+                      </button>
+                      <small>{new Date(job.created_at).toLocaleString()}</small>
+                    </td>
+                    <td>{job.workflow}</td>
+                    <td>
+                      <span className={`badge ${job.status.toLowerCase()}`}>
+                        {job.status}
+                      </span>
+                    </td>
+                    <td>{job.rating ? `${job.rating}/5` : "Unrated"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+      </div>
+      </main>
+    </>
   );
 }
 
@@ -482,36 +543,22 @@ function FeedbackForm({
           ))}
         </select>
       </label>
-      <label>
-        What worked
-        <textarea
-          maxLength={2000}
-          value={value.worked}
-          onChange={(event) =>
-            setValue({ ...value, worked: event.target.value })
-          }
-        />
-      </label>
-      <label>
-        What went wrong
-        <textarea
-          maxLength={2000}
-          value={value.failed}
-          onChange={(event) =>
-            setValue({ ...value, failed: event.target.value })
-          }
-        />
-      </label>
-      <label>
-        What should change next time
-        <textarea
-          maxLength={2000}
-          value={value.suggestion}
-          onChange={(event) =>
-            setValue({ ...value, suggestion: event.target.value })
-          }
-        />
-      </label>
+      {([
+        ["worked", "What worked"],
+        ["failed", "What went wrong"],
+        ["suggestion", "What should change next time"],
+      ] as const).map(([field, label]) => (
+        <label key={field}>
+          {label}
+          <textarea
+            maxLength={2000}
+            value={value[field]}
+            onChange={(event) =>
+              setValue({ ...value, [field]: event.target.value })
+            }
+          />
+        </label>
+      ))}
       <label className="checkbox">
         <input
           type="checkbox"
