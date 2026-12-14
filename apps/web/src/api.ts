@@ -4,7 +4,7 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
     headers:
       body === undefined ? undefined : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(path.endsWith("/plans") || path.endsWith("/extract") ? 110000 : 20000),
+    signal: AbortSignal.timeout(path.endsWith("/critique") || path.endsWith("/plans") || path.endsWith("/extract") ? 110000 : 20000),
   });
   const text = await response.text();
   const value = text ? JSON.parse(text) : null;

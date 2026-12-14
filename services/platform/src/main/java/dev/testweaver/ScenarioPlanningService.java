@@ -89,7 +89,8 @@ class ScenarioPlanningService {
                 }
             }
             save(job,"graph-context.json",context);
-            JsonNode feedback=jobs.feedbackContext(project,workflow);
+            ArrayNode feedback=(ArrayNode)jobs.feedbackContext(project,workflow);
+            jobs.addVerifiedLessons(job,project,snapshot,workflow,operations,feedback);
             if (context.toString().length()>150000 || feedback.toString().length()>65000) throw new IllegalArgumentException("Context exceeds the planning budget; narrow the graph or reusable feedback first.");
             var request=new ScenarioProvider.Request(project,snapshot,workflow,context,feedback,objective);
             save(job,"planning-input.json",json.valueToTree(request));

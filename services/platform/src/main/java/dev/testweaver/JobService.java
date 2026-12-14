@@ -20,10 +20,14 @@ class JobService {
     private final ProjectGenerator generator;
     private final TransactionTemplate tx;
     private final ScenarioValidator validator;
+    private final org.springframework.context.ApplicationEventPublisher events;
+    @org.springframework.beans.factory.annotation.Value("${TESTWEAVER_BENCHMARK:false}") private boolean benchmark;
+    @org.springframework.beans.factory.annotation.Value("${TESTWEAVER_REUSE_LESSONS:false}") private boolean reuseLessons;
     private static final Set<String> WORKFLOWS = Set.of("library-cycle", "vendor-timeout", "catalog-errors");
     private static final Set<String> TERMINAL = Set.of("PASSED", "FAILED", "ERROR", "CANCELLED", "TIMED_OUT");
 
-    JobService(JdbcTemplate db, ObjectMapper json, FoundationService graph, ProjectGenerator generator, TransactionTemplate tx, ScenarioValidator validator) {
+    JobService(JdbcTemplate db, ObjectMapper json, FoundationService graph, ProjectGenerator generator, TransactionTemplate tx, ScenarioValidator validator, org.springframework.context.ApplicationEventPublisher events) {
+        this.events = events;
         this.db = db; this.json = json; this.graph = graph; this.generator = generator; this.tx = tx; this.validator=validator;
     }
 
@@ -225,12 +229,20 @@ class JobService {
         return row;
     }
 
-    List<Map<String,Object>> jobs(int offset, Instant createdBefore) {
+    List<Map<String,Object>> jobs(int offset, Instant createdBefore, int limit, String search, String kind, String status, boolean flagged) {
         if (offset < 0 || offset > 1000000) throw bad("Job offset must be between 0 and 1000000.");
-        return db.queryForList("SELECT j.id,j.project_id,j.scenario_id,j.workflow,j.kind,j.status,j.target,j.created_at,j.finished_at, "
-                + "(SELECT rating FROM job_feedback f WHERE f.job_id=j.id ORDER BY f.created_at DESC LIMIT 1) AS rating "
-                + "FROM job j WHERE j.created_at<=? ORDER BY j.created_at DESC,j.id DESC LIMIT 100 OFFSET ?",
-                java.sql.Timestamp.from(createdBefore), offset);
+        if (limit < 1 || limit > 100) throw bad("Job limit must be between 1 and 100.");
+        return db.queryForList("""
+                SELECT j.id,j.project_id,j.scenario_id,j.workflow,j.kind,j.status,j.target,j.finished_at,
+                       to_char(j.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at,
+                       count(*) OVER () AS total,
+                       COALESCE(jsonb_array_length(a.score->'questions')>0, false) AS flagged,
+                       (SELECT rating FROM job_feedback f WHERE f.job_id=j.id ORDER BY f.created_at DESC LIMIT 1) AS rating
+                FROM job j LEFT JOIN job_assessment a ON a.job_id=j.id
+                WHERE (NOT ? OR jsonb_array_length(a.score->'questions')>0) AND j.created_at <= ? AND (? = '' OR j.kind = ?) AND (? = '' OR j.status = ?)
+                  AND (? = '' OR strpos(lower(concat_ws(' ', j.project_id, j.workflow, j.id, j.target)), lower(?)) > 0)
+                ORDER BY j.created_at DESC, j.id DESC LIMIT ? OFFSET ?
+                """, flagged, java.sql.Timestamp.from(createdBefore), kind, kind, status, status, search, search, limit, offset);
     }
 
     Map<String,Object> job(UUID id) throws Exception {
@@ -267,7 +279,31 @@ class JobService {
                 input.path("suggestion").asText(), input.path("reusable").asBoolean());
     }
 
+    void addVerifiedLessons(UUID job, String project, String snapshot, String workflow, List<String> operations, ArrayNode feedback) {
+        if (benchmark || !reuseLessons) return;
+        var lessons = db.queryForList("""
+                SELECT j.id AS job_id, a.score->'lesson'->>'operation' AS operation,
+                       a.score->'lesson'->>'source' AS source, a.score->'lesson'->>'suggestion' AS suggestion
+                FROM job_assessment a JOIN job j ON j.id=a.job_id
+                WHERE j.project_id=? AND j.workflow=? AND a.score->'lesson'->>'snapshot'=?
+                ORDER BY j.created_at DESC LIMIT 50
+                """, project,workflow,snapshot);
+        ArrayNode selected = json.createArrayNode();
+        Set<String> seen = new HashSet<>();
+        for (var lesson : lessons) {
+            if (!operations.contains(lesson.get("operation")) || !seen.add((String)lesson.get("suggestion"))) continue;
+            ObjectNode entry = json.valueToTree(lesson);
+            selected.add(entry.put("origin","contract-validator").put("snapshot",snapshot));
+            if (selected.size()==3) break;
+        }
+        if (!selected.isEmpty()) {
+            feedback.addAll(selected);
+            artifact(job,"verified-lessons.json","application/json",bytes(selected.toPrettyString()));
+        }
+    }
+
     JsonNode feedbackContext(String project, String workflow) {
+        if (benchmark) return json.createArrayNode();
         return json.valueToTree(db.queryForList("SELECT * FROM (SELECT DISTINCT ON (f.job_id) f.job_id,f.rating,f.worked,f.failed,f.suggestion,f.reusable,f.created_at,j.kind,j.status "
                 + "FROM job_feedback f JOIN job j ON j.id=f.job_id WHERE j.project_id=? AND j.workflow=? "
                 + "ORDER BY f.job_id,f.created_at DESC) latest WHERE reusable=true ORDER BY created_at DESC LIMIT 10", project, workflow));
@@ -400,7 +436,10 @@ class JobService {
     }
 
     void finish(UUID id, String status, JsonNode result) {
-        db.update("UPDATE job SET status=?,result=?::jsonb,finished_at=now(),lease_until=null WHERE id=?", status, result.toString(), id);
+        String kind = db.queryForObject("UPDATE job SET status=?,result=?::jsonb,finished_at=now(),lease_until=null WHERE id=? RETURNING kind",
+                String.class, status, result.toString(), id);
+        if ("SCENARIO".equals(kind) || "EXTRACTION".equals(kind))
+            events.publishEvent(new JobAssessment.Finished(id));
     }
 
     void artifact(UUID job, String name, String media, byte[] content) {

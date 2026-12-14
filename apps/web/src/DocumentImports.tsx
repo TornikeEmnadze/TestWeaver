@@ -83,7 +83,7 @@ export function DocumentImports({ onJob, onSelectProject }: { onSelectProject: (
   };
 
   return <section aria-label="Project documents">
-    <p className="intro">Bring your API contract, business rules and architecture into one reviewable snapshot.</p>
+    <p className="intro">Include an API specification to generate tests. You can also save supporting documents on their own.</p>
     <div className="source-layout">
       <form className="import-form" onSubmit={e => { e.preventDefault(); void upload(); }}>
         <h2>Import documents</h2>
@@ -113,15 +113,19 @@ export function DocumentImports({ onJob, onSelectProject }: { onSelectProject: (
       </form>
       <aside className="source-guide" aria-label="Supported sources">
         <h2>Source formats</h2>
+        <h3>Required for test generation</h3>
         <dl>
           <dt>API specification <code>JSON / YAML</code></dt>
           <dd>OpenAPI 3.0/3.1 or Swagger 2.0 with local references.</dd>
+        </dl>
+        <h3>Optional sources</h3>
+        <dl>
           <dt>Business requirements <code>MD / TXT</code></dt>
           <dd>Rules and expected outcomes for the workflow.</dd>
           <dt>Architecture design <code>MD / TXT</code></dt>
           <dd>Service calls, database writes, retries and failure paths.</dd>
           <dt>Database checks <code>.db.json</code></dt>
-          <dd>Optional named SELECT queries and ordered parameter names for PostgreSQL assertions.</dd>
+          <dd>Required only for PostgreSQL assertions. Supply named SELECT queries and their parameter order.</dd>
         </dl>
       </aside>
     </div>

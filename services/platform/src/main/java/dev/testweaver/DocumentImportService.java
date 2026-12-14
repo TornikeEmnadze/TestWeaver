@@ -9,6 +9,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 class DocumentImportService {
+    @org.springframework.beans.factory.annotation.Value("${TESTWEAVER_BENCHMARK:false}") private boolean benchmark;
     private final DocumentParser parser;
     private final ObjectMapper json;
     private final JdbcTemplate db;
@@ -104,7 +105,7 @@ class DocumentImportService {
     }
 
     private void begin(UUID job, String project) {
-        var feedback = db.queryForList("SELECT * FROM (SELECT DISTINCT ON (f.job_id) f.job_id,f.rating,f.worked,f.failed,f.suggestion,f.reusable,f.created_at "
+        var feedback = benchmark ? List.of() : db.queryForList("SELECT * FROM (SELECT DISTINCT ON (f.job_id) f.job_id,f.rating,f.worked,f.failed,f.suggestion,f.reusable,f.created_at "
                 + "FROM job_feedback f JOIN job j ON j.id=f.job_id WHERE j.project_id=? AND j.kind='IMPORT' ORDER BY f.job_id,f.created_at DESC) latest "
                 + "WHERE reusable=true ORDER BY created_at DESC LIMIT 10", project);
         String context = json.valueToTree(feedback).toString();

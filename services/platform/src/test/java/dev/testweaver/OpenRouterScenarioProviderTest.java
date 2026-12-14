@@ -56,6 +56,11 @@ class OpenRouterScenarioProviderTest {
             assertEquals(0,calls.get());
             var low=provider(server,"vendor/cheap","0.25","1");
             assertEquals(2,((List<?>)low.models().get("models")).size());
+            assertThrows(IllegalArgumentException.class, () -> low.freeReviewer("vendor/cheap")
+                    .generateJson(json.createObjectNode(),"review","review-v1",1200));
+            assertEquals(0,calls.get());
+            low.freeReviewer("vendor/free:free").generateJson(json.createObjectNode(),"review","review-v1",1200);
+            assertEquals(0,sent.get().at("/provider/max_price/completion").decimalValue().signum());
             assertThrows(IllegalArgumentException.class,()->low.select("openrouter/auto"));
             assertThrows(IllegalArgumentException.class,()->low.select("https://elsewhere"));
         } finally {server.stop(0);}

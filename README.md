@@ -83,6 +83,28 @@ Add `AI_GEMINI_API_KEY` to the ignored `.env`; the default model is `gemini-3.1-
 
 Run `docker compose up -d --wait platform web` after configuration changes. Live calls send source excerpts and reusable feedback to the selected provider. Review every draft. Failed output can be corrected into a separate draft while preserving the original failure.
 
+## Selective job review
+
+Open **Job history** and select **Flagged for review** to find drafts with open questions. TestWeaver checks new extraction and planning jobs locally and assesses older ones from saved artifacts. Job details show the outcome, automated assessment and your own rating separately.
+
+| Score | Evidence |
+| --- | --- |
+| 1 | A saved model draft failed validation. |
+| 2 | Conflicts or required questions block approval. |
+| 3 | The draft passed validation, but a coverage or interpretation question remains. |
+| 4 | Structural checks passed without a flag. Coverage is still unverified. |
+| 5 | The library inventory assertion detected the seeded defect and the same archive passed on the reference. |
+| Unrated | Evidence is insufficient, the job failed operationally, or the job type has no applicable check. |
+
+The checks look for extraction warnings, possible confusion between an error code and a status, and missing operations or database checks suggested by the objective and saved Neo4j context. They use wording and mapping names and can miss omissions or flag a valid plan.
+
+For a flagged job, **Preview AI review** shows the evidence before you send it to the configured Gemini model or a free OpenRouter model. For free Gemini calls, use a Google project with billing disabled. TestWeaver cannot check its billing tier and never switches providers automatically. This adapts the structured critique idea from [Real-Matrix](https://github.com/R0manOza/Real-Matrix/blob/main/code/reviewer.py). One attempt is allowed per job, including provider failures. Each accepted suggestion must quote a saved source or graph passage at an exact JSON pointer. A matching quote establishes where the text came from. Its interpretation still needs review. Suggestions never change the graph, scenario, score or reusable feedback.
+
+Two optional switches in the local environment control planning. Both default to false. Recreate the platform service after changing them.
+
+- `TESTWEAVER_REUSE_LESSONS=true` adds up to three distinct missing-parameter reminders backed by the contract validator, saved graph and rejected steps. They must match the project, workflow, snapshot and selected operation. The planning job records them in `verified-lessons.json`.
+- `TESTWEAVER_BENCHMARK=true` disables prior user feedback, automated reminders and model reviews. Local scoring still runs. Use fresh isolated snapshots for each benchmark condition.
+
 ## OpenRouter models and budgets
 
 Set `AI_OPENROUTER_API_KEY` in `.env`, restart the platform, choose OpenRouter and load the model list. Extraction and planning support explicit per-job model selection. The catalog filters for text/JSON support, context capacity and price; it does not rank test-generation quality.

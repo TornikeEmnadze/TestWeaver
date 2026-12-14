@@ -21,11 +21,13 @@ class JobController {
     record Completion(UUID leaseToken, JsonNode report, String log) {}
     record Control(UUID leaseToken) {}
     private final JobService jobs;
+    private final JobAssessment assessments;
     private final ScenarioPlanningService planning;
     private final byte[] workerToken;
 
-    JobController(JobService jobs, ScenarioPlanningService planning, @Value("${WORKER_TOKEN}") String token) {
+    JobController(JobService jobs, ScenarioPlanningService planning, JobAssessment assessments, @Value("${WORKER_TOKEN}") String token) {
         this.jobs = jobs;
+        this.assessments = assessments;
         this.planning=planning;
         if (token.length() < 16) throw new IllegalArgumentException("Worker token must have at least 16 characters");
         this.workerToken = token.getBytes(StandardCharsets.UTF_8);
@@ -49,10 +51,28 @@ class JobController {
     @PostMapping("/scenarios/{id}/generate") Map<String,Object> generate(@PathVariable UUID id) throws Exception { return jobs.generate(id); }
     @PostMapping("/scenarios/{id}/runs") Map<String,Object> run(@PathVariable UUID id, @RequestBody Run input) throws Exception { return jobs.queue(id, input.target()); }
     @GetMapping("/jobs") List<Map<String,Object>> jobs(@RequestParam(defaultValue="0") int offset,
-            @RequestParam(required=false) java.time.Instant createdBefore) {
-        return jobs.jobs(offset, createdBefore == null ? java.time.Instant.now() : createdBefore);
+            @RequestParam(required=false) java.time.Instant createdBefore,
+            @RequestParam(defaultValue="100") int limit, @RequestParam(defaultValue="") String search,
+            @RequestParam(defaultValue="") String kind, @RequestParam(defaultValue="") String status,
+            @RequestParam(defaultValue="false") boolean flagged) {
+        return jobs.jobs(offset, createdBefore == null ? java.time.Instant.now() : createdBefore,
+                limit, search.strip(), kind, status, flagged);
     }
-    @GetMapping("/jobs/{id}") Map<String,Object> job(@PathVariable UUID id) throws Exception { return jobs.job(id); }
+    @GetMapping("/jobs/{id}") Map<String,Object> job(@PathVariable UUID id) throws Exception {
+        var job = jobs.job(id);
+        if (!Set.of("RUNNING","QUEUED").contains(job.get("status"))) job.put("assessment", assessments.detail(id));
+        return job;
+    }
+    @GetMapping("/jobs/{id}/review-preview")
+    Map<String,Object> preview(@PathVariable UUID id) throws Exception {
+        return assessments.preview(id);
+    }
+    record Critique(String provider, String model, String hash) {}
+    @PostMapping("/jobs/{id}/critique")
+    Map<String,Object> critique(@PathVariable UUID id, @RequestBody Critique input) throws Exception {
+        assessments.review(id,input.provider(),input.model(),input.hash());
+        return job(id);
+    }
     @PostMapping("/jobs/{id}/review-output") Map<String,Object> reviewOutput(@PathVariable UUID id, @RequestBody ReviewOutput input) throws Exception {
         return planning.reviewFailed(id, input.body(), input.reviewer(), input.notes());
     }

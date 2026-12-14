@@ -45,6 +45,10 @@ class OpenRouterScenarioProvider implements ScenarioProvider {
             throw new IllegalArgumentException("Choose a specific OpenRouter model. Automatic/random routers are not supported.");
         return new OpenRouterScenarioProvider(json,key,selected,inputCap,outputCap,endpoint,catalog,timeout);
     }
+    OpenRouterScenarioProvider freeReviewer(String chosen) {
+        return new OpenRouterScenarioProvider(json,key,select(chosen).model,BigDecimal.ZERO,BigDecimal.ZERO,endpoint,catalog,timeout);
+    }
+
     Map<String,Object> models() throws Exception {
         var request=HttpRequest.newBuilder(catalog).timeout(Duration.ofSeconds(15)).GET().build();
         var response=send(request,Duration.ofSeconds(15));

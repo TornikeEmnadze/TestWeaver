@@ -5,6 +5,7 @@ import { ContextPlanner } from "./ContextPlanner";
 import { DocumentImports } from "./DocumentImports";
 import { ScenarioEditor } from "./ScenarioEditor";
 import { FailedPlanEditor } from "./FailedPlanEditor";
+import { AssessmentPanel, type Assessment } from "./AssessmentPanel";
 import "./style.css";
 
 type Step = {
@@ -34,14 +35,119 @@ type Scenario = {
 };
 type Job = {
   id: string;
+  project_id: string;
   scenario_id: string | null;
   workflow: string;
   kind: string;
   status: string;
-  target: string;
+  target: string | null;
   created_at: string;
+  flagged: boolean;
   rating: number | null;
 };
+const jobTypes: Record<string, string> = {
+  IMPORT: "Document import", EXTRACTION: "Fact extraction", REVIEW: "Graph review",
+  SCENARIO: "Scenario planning", GENERATION: "Test generation", EXECUTION: "Test execution",
+};
+const statuses = ["QUEUED", "RUNNING", "PASSED", "FAILED", "ERROR", "TIMED_OUT", "CANCELLED"];
+const statusLabel = (value: string) => value[0] + value.slice(1).toLowerCase().replace("_", " ");
+
+function JobHistory({ visible, busy, open }: { visible: boolean; busy: boolean; open: (id: string) => void }) {
+  const [search, setSearch] = useState("");
+  const [kind, setKind] = useState("");
+  const [status, setStatus] = useState("");
+  const [expanded, setExpanded] = useState(false);
+  const [paging, setPaging] = useState({ offset: 0, cutoff: "" });
+  const [rows, setRows] = useState<(Job & { total: number })[] | null>(null);
+  const [failure, setFailure] = useState("");
+  const [flagged, setFlagged] = useState(false);
+  const filtered = Boolean(search.trim() || kind || status || flagged);
+  const limit = expanded || filtered ? 20 : 5;
+  const total = rows?.[0]?.total ?? 0;
+  const resetPage = () => setPaging({ offset: 0, cutoff: "" });
+
+  useEffect(() => {
+    if (!visible) return;
+    let current = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const params = new URLSearchParams({ search: search.trim(), kind, status, flagged: String(flagged), offset: String(paging.offset), limit: String(limit) });
+    if (paging.cutoff) params.set("createdBefore", paging.cutoff);
+    const load = async () => {
+      try {
+        const list = await api<(Job & { total: number })[]>(`/jobs?${params}`);
+        if (!current) return;
+        if (!list.length && paging.offset) return resetPage();
+        setRows(list);
+        if (list.some(job => !complete(job.status))) timer = setTimeout(load, 2000);
+      } catch (error) {
+        if (current) setFailure(errorText(error));
+      }
+    };
+    setRows(null);
+    setFailure("");
+    timer = setTimeout(load, search ? 250 : 0);
+    return () => { current = false; clearTimeout(timer); };
+  }, [visible, paging, search, kind, status, flagged, limit]);
+
+  function move(offset: number) {
+    setPaging({ offset, cutoff: paging.cutoff || rows![0].created_at });
+    document.getElementById("history-heading")?.focus();
+  }
+  return <section hidden={!visible} className="history">
+    <div className="job-tools">
+      <label>Search all jobs
+        <input type="search" placeholder="Project, workflow, target or job ID" value={search}
+          onChange={e => { setSearch(e.target.value); resetPage(); }} />
+      </label>
+      <label>Job type<select value={kind} onChange={e => { setKind(e.target.value); resetPage(); }}>
+        <option value="">All types</option>
+        {Object.entries(jobTypes).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+      </select></label>
+      <label>Status<select value={status} onChange={e => { setStatus(e.target.value); resetPage(); }}>
+        <option value="">All statuses</option>
+        {statuses.map(id => <option key={id} value={id}>{statusLabel(id)}</option>)}
+      </select></label>
+      <button className="secondary" onClick={resetPage}>Refresh</button>
+      <label className="checkbox review-filter"><input type="checkbox" checked={flagged}
+        onChange={e => { setFlagged(e.target.checked); resetPage(); }} />Flagged for review</label>
+    </div>
+    <div className="section-head">
+      <h2 id="history-heading" tabIndex={-1}>{filtered ? "Matching jobs" : expanded ? "All jobs" : "Recent jobs"}</h2>
+      {filtered ? <button className="link-button" onClick={() => {
+        setSearch(""); setKind(""); setStatus(""); setFlagged(false); resetPage();
+      }}>Clear filters</button> : (expanded || total > 5) &&
+        <button className="link-button" onClick={() => { setExpanded(!expanded); resetPage(); }}>
+          {expanded ? "Show latest 5" : `See all ${total} jobs`}
+        </button>}
+    </div>
+    {failure && <p role="alert" className="error">{failure} Select Refresh to retry.</p>}
+    <div className="history-count" role="status">
+      {!rows ? !failure && "Loading jobs…" : total
+        ? `${paging.offset + 1}–${paging.offset + rows.length} of ${total} · Newest first`
+        : filtered ? "No matching jobs. Try a different search or clear the filters." : "No jobs yet. Import documents to get started."}
+    </div>
+    {!!rows?.length && <>
+      <div className="job-grid job-columns" aria-hidden="true">
+        <span>Job</span><span>Project / workflow</span><span>Status</span><span>Created</span><span>Your rating</span>
+      </div>
+      <ul className="job-list">{rows.map(job => <li key={job.id}>
+        <button className="job-grid job-row" disabled={busy} onClick={() => open(job.id)}>
+          <span><strong>{jobTypes[job.kind] ?? job.kind}</strong><small className="mono" title={job.id}>{job.id.slice(0, 8)}{job.flagged && " · Review"}</small></span>
+          <span className="job-project">{job.project_id}<small>{job.workflow}{job.target && ` · ${job.target}`}</small></span>
+          <span className={`badge ${job.status.toLowerCase()}`}>{statusLabel(job.status)}</span>
+          <time dateTime={job.created_at}>{new Date(job.created_at).toLocaleDateString()}<small>{new Date(job.created_at).toLocaleTimeString()}</small></time>
+          <span className="job-rating">{job.rating ? `${job.rating}/5` : "Unrated"}</span>
+          <span className="job-arrow" aria-hidden="true">›</span>
+        </button>
+      </li>)}</ul>
+      {limit === 20 && total > limit && <nav className="job-pagination" aria-label="Job pages">
+        <button className="secondary" disabled={!paging.offset} onClick={() => move(paging.offset - limit)}>Previous</button>
+        <span>Page {paging.offset / limit + 1} of {Math.ceil(total / limit)}</span>
+        <button className="secondary" disabled={paging.offset + limit >= total} onClick={() => move(paging.offset + limit)}>Next</button>
+      </nav>}
+    </>}
+  </section>;
+}
 type Feedback = {
   rating: number;
   worked: string;
@@ -50,6 +156,7 @@ type Feedback = {
   reusable: boolean;
 };
 type Detail = Job & {
+  assessment?: Assessment;
   result: {
     message?: string;
     status?: string;
@@ -93,7 +200,6 @@ function App() {
   const [workflow, setWorkflow] = useState("library-cycle");
   const [target, setTarget] = useState("reference");
   const [scenario, setScenario] = useState<Scenario | null>(null);
-  const [jobs, setJobs] = useState<Job[] | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [snapshots, setSnapshots] = useState<Snapshot[]>([]);
   const [error, setError] = useState("");
@@ -101,13 +207,11 @@ function App() {
   const [busy, setBusy] = useState(false);
 
   const refresh = async () => {
-    const [list, context, imported] = await Promise.all([
-      api<Job[]>("/jobs"),
+    const [context, imported] = await Promise.all([
       api<{ snapshots: Snapshot[] }>("/foundation"),
       api<typeof projects>("/projects"),
     ]);
     setProjects(imported);
-    setJobs(list);
     setSnapshots(context.snapshots);
   };
   const selectJob = async (id: string) => {
@@ -137,14 +241,14 @@ function App() {
   useEffect(() => {
     void refresh().catch((error) => setError(errorText(error)));
   }, []);
-  const hasActive = jobs?.some((job) => !complete(job.status));
+  const hasActive = detail && !complete(detail.status);
   useEffect(() => {
     if (!hasActive) return;
     const timer = setInterval(() => {
       void refresh().catch((error) => setError(errorText(error)));
       if (detail && !complete(detail.status))
         void api<Detail>(`/jobs/${detail.id}`)
-          .then(setDetail)
+          .then(updated => setDetail(current => current?.id === updated.id ? updated : current))
           .catch((error) => setError(errorText(error)));
     }, 2000);
     return () => clearInterval(timer);
@@ -185,7 +289,7 @@ function App() {
         <div className="brand"><span aria-hidden="true" className="weave" />TestWeaver</div>
         <nav aria-label="Workspace" className="navigation">
           {(Object.keys(pages) as Page[]).map(key => <button key={key}
-            aria-current={page === key ? "page" : undefined} onClick={() => setPage(key)}>
+            aria-current={page === key ? "page" : undefined} onClick={() => { if (key === "history") setDetail(null); setPage(key); }}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d={navIcons[key]} /></svg>
             {pages[key]}
           </button>)}
@@ -336,8 +440,12 @@ function App() {
       <div hidden={page !== "history"}>
       {detail && (
         <section id="job-detail" tabIndex={-1} aria-label="Selected job">
+          <button className="link-button job-back" onClick={() => {
+            setDetail(null);
+            requestAnimationFrame(() => document.getElementById("history-heading")?.focus());
+          }}>← Back to jobs</button>
           <div className="section-head">
-            <h2>Job details</h2>
+            <h2>{jobTypes[detail.kind] ?? detail.kind} · {detail.project_id}</h2>
             <span className={`badge ${detail.status.toLowerCase()}`}>
               {detail.status}
             </span>
@@ -395,6 +503,11 @@ function App() {
               </table>
             </div>
           )}
+          {detail.assessment && <AssessmentPanel key={detail.id} score={detail.assessment} id={detail.id}
+            artifacts={detail.artifacts} onOpen={id => action(async () => {
+              await selectJob(id);
+              document.getElementById("job-detail")?.focus();
+            })} />}
           <h3>Saved artifacts</h3>
           {detail.artifacts.length ? (
             <ul>
@@ -436,62 +549,10 @@ function App() {
           )}
         </section>
       )}
-      <section>
-        <div className="section-head">
-          <h2>Recorded jobs</h2>
-          <button
-            className="secondary"
-            disabled={busy}
-            onClick={() => action(refresh)}
-          >
-            Refresh
-          </button>
-        </div>
-        {jobs === null ? <p>{error ? "Job history is unavailable." : "Loading jobs…"}</p> : jobs.length === 0 ? (
-          <p>No jobs yet. Prepare a scenario to get started.</p>
-        ) : (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Job</th>
-                  <th>Workflow</th>
-                  <th>Outcome</th>
-                  <th>Rating</th>
-                </tr>
-              </thead>
-              <tbody>
-                {jobs.map((job) => (
-                  <tr
-                    key={job.id}
-                    className={detail?.id === job.id ? "selected" : ""}
-                  >
-                    <td>
-                      <button
-                        className="link-button"
-                        onClick={() => action(async () => {
-                          await selectJob(job.id);
-                          requestAnimationFrame(() => document.getElementById("job-detail")?.focus());
-                        })}
-                      >
-                        {job.kind.toLowerCase()} · {job.id.slice(0, 8)}
-                      </button>
-                      <small>{new Date(job.created_at).toLocaleString()}</small>
-                    </td>
-                    <td>{job.workflow}</td>
-                    <td>
-                      <span className={`badge ${job.status.toLowerCase()}`}>
-                        {job.status}
-                      </span>
-                    </td>
-                    <td>{job.rating ? `${job.rating}/5` : "Unrated"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+      <JobHistory visible={page === "history" && !detail} busy={busy} open={id => action(async () => {
+        await selectJob(id);
+        requestAnimationFrame(() => document.getElementById("job-detail")?.focus());
+      })} />
       </div>
       </main>
     </>
@@ -523,7 +584,7 @@ function FeedbackForm({
         onSave(value);
       }}
     >
-      <h3>Rate this job</h3>
+      <h3>Your rating</h3>
       <p>
         Rate usefulness separately from the test outcome. A test that finds a
         defect can still be a useful result.
